@@ -2,6 +2,7 @@ import Foundation
 #if os(iOS)
 import BackgroundTasks
 #endif
+import StrandDesign
 
 /// The DAILY scheduled debug auto-export (#510 — maddognik) for Apple, in PARITY with Android's
 /// `DebugExportScheduler`.
@@ -40,7 +41,7 @@ enum ScheduledDebugExport {
 
     /// iOS BGTask identifier. Must also appear in the iOS target's `BGTaskSchedulerPermittedIdentifiers`
     /// (Info.plist) and be registered at launch for `submit` to succeed — wired in the app entry point.
-    static let bgTaskIdentifier = "com.noopapp.noop.debugexport"
+    static let bgTaskIdentifier = ForkIdentity.bgDebugExport
 
     static var isEnabled: Bool { UserDefaults.standard.bool(forKey: K.enabled) }
 

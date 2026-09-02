@@ -189,6 +189,9 @@ struct LiquidTodayView: View {
 
                 VStack(alignment: .leading, spacing: 12) {
                     scene
+                    StrainCoachCard(effort: displayDay?.strain,
+                                    recovery: displayDay?.recovery,
+                                    liveBpm: hrValues.last.map { Int($0.rounded()) })
                     heartRateSection
                     yourCardsSection
                     synthesisSection

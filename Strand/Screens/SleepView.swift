@@ -140,6 +140,11 @@ struct SleepView: View {
                         hero(resolved).staggeredAppear(index: 2)
                         metricGrid(resolved).staggeredAppear(index: 3)
                         sleepDebtLedger(resolved).staggeredAppear(index: 4)
+                        SleepCoachCard(sleptMin: resolved.night.stages.asleep,
+                                       needMin: sleepNeedMin,
+                                       debtMin: resolved.sleepDebtLedger.balanceMin,
+                                       consistency: resolved.consistency.latest.map { String(format: "%.0f", $0) } ?? "—")
+                            .staggeredAppear(index: 5)
                         stagesVsTypical(resolved).staggeredAppear(index: 5)
                         durationTrend(resolved).staggeredAppear(index: 6)
                     }

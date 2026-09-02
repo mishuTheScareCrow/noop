@@ -4,14 +4,14 @@
 
 <h1 align="center">NOOP</h1>
 
-<p align="center"><b>Your strap. Your data. Your machine. Offline, on-device, no cloud.</b></p>
+<p align="center"><b>Personal WHOOP companion: iPhone as daily driver, Mac as dashboard, optional Neon replica.</b></p>
 
 <p align="center"><sub>Now in the all-new <b>Liquid Metal</b> design: one living look across iPhone, Android and Mac.</sub></p>
 
 <p align="center">
   <img alt="Platforms" src="https://img.shields.io/badge/platforms-macOS%20%C2%B7%20Android%20%C2%B7%20iOS-E8B84B?style=flat-square">
   <img alt="Local first" src="https://img.shields.io/badge/local-first-E8B84B?style=flat-square">
-  <img alt="Account free" src="https://img.shields.io/badge/account-free-C8902F?style=flat-square">
+  <img alt="Personal fork" src="https://img.shields.io/badge/fork-iPhone%20%2B%20Neon-C8902F?style=flat-square">
   <img alt="WHOOP 4 and 5" src="https://img.shields.io/badge/works%20with-WHOOP%204.0%20%26%205.0-6B737B?style=flat-square">
   <a href="LICENSE"><img alt="License: PolyForm Noncommercial 1.0.0" src="https://img.shields.io/badge/license-PolyForm%20Noncommercial%201.0.0-6B737B?style=flat-square"></a>
   <a href="https://www.reddit.com/r/NOOPApp/"><img alt="Community: r/NOOPApp" src="https://img.shields.io/badge/community-r%2FNOOPApp-E8B84B?style=flat-square&logo=reddit&logoColor=white"></a>
@@ -38,6 +38,7 @@
   <a href="https://github.com/NoopApp/noop/wiki/FAQ">❓&nbsp;FAQ</a> ·
   <a href="https://discord.com/invite/nHK9FHczu">💬&nbsp;Discord</a> ·
   <a href="https://www.reddit.com/r/NOOPApp/">👽&nbsp;Reddit</a> ·
+  <a href="#getting-started">Getting started</a> ·
   <a href="#features">Features</a> ·
   <a href="docs/PROTOCOL.md">Protocol</a> ·
   <a href="mailto:thenoopapp@gmail.com">Contact</a>
@@ -55,6 +56,8 @@
   <img src="docs/assets/shot-android-trend.png" alt="A metric's own trend on Android" width="218">
 </p>
 <p align="center"><sub>The all-new <b>Liquid Metal</b> look: living liquid scores, a sky that moves with your day, rebuilt on every screen. The same Today on iPhone and Android, and a metric&rsquo;s own trend. One design across iPhone, Android &amp; Mac.</sub></p>
+
+> **This is a personal fork of [NoopApp/noop](https://github.com/NoopApp/noop).** Upstream NOOP is account-free and offline by design. This tree keeps on-device SQLite as the working store, but adds **your** bundle IDs, **Sign in with Apple**, and a **Neon** replica so iPhone and Mac share day-level scores. Do not send the cloud stack upstream.
 
 ---
 
@@ -139,15 +142,15 @@ Pre-built apps you can run right now:
 
 Prefer to build it yourself? See [`docs/BUILD.md`](docs/BUILD.md).
 
-Everything runs **offline**. The only feature that ever uses the network is the optional **AI Coach**, and only with your own API key.
+Scores still run **on-device**. The optional **AI Coach** uses the network only with your own API key. This fork also has an opt-in **Cloud Sync** path: the apps talk to **your** sync API, never to Neon directly, and never to WHOOP’s cloud.
 
 ---
 
-NOOP is a standalone, fully **offline** companion app for WHOOP straps (4.0 and
-5.0). It pairs directly with the strap over Bluetooth, stores everything on your
-own device in SQLite, imports your existing WHOOP and Apple Health history, and
-computes recovery, strain, HRV, and sleep **locally**, with no WHOOP account and
-no WHOOP cloud.
+This fork is a standalone companion for WHOOP straps (4.0 and 5.0). The **iPhone**
+pairs over Bluetooth and is the strap’s home. The **Mac** is a read-mostly dashboard
+that pulls the same Today / Sleep / Workouts after sync. Everything is stored in
+local SQLite; Neon holds a replica of day-level metrics and user content only. There
+is no WHOOP account and no WHOOP cloud.
 
 It is built on prior community interoperability work and exists for one
 reason: to let someone who owns a WHOOP strap read **their own biometric data**
@@ -164,11 +167,14 @@ from **their own device**, on a machine **they** control.
 
 ## Contents
 
+- [This fork](#this-fork)
+- [Getting started](#getting-started)
+- [Repository layout](#repository-layout)
 - [Why NOOP](#why-noop)
 - [Features](#features)
 - [Platform status](#platform-status)
 - [Architecture](#architecture)
-- [Quickstart (macOS)](#quickstart-macos)
+- [Quickstart](#quickstart)
 - [How your data flows](#how-your-data-flows)
 - [Privacy](#privacy)
 - [Attribution](#attribution)
@@ -179,6 +185,188 @@ from **their own device**, on a machine **they** control.
 
 ---
 
+## This fork
+
+**iPhone is the daily driver. Mac is a dashboard. Neon is a replica, not a replacement for BLE.**
+
+```
+WHOOP 5.0 strap ──BLE bond + offload──▶ iPhone (SQLite)
+                                            │
+                                   push dirty day rows
+                                            ▼
+                                      Sync API ──▶ Neon Postgres
+                                            │
+                                      pull since cursor
+                                            ▼
+Mac dashboard ◀──────────────────────── SQLite on Mac
+```
+
+The strap holds **one** encrypted bond. macOS cannot complete the WHOOP 5.0 SMP bond, so this Mac never fights for it. Live heart rate can still stream to more than one app; history, haptics, and sleep cannot.
+
+**Honest ceiling.** You get a WHOOP-like daily driver (recovery / strain / sleep / journal / workouts / live HR, plus iPhone↔Mac sync). You cannot reproduce WHOOP’s cloud scores, Teams, shop, or MG ECG / blood pressure until the strap protocol actually yields those signals. Overnight 5.0 depth is still experimental — import a WHOOP CSV once so history exists while offload is incomplete.
+
+### What syncs vs what stays local
+
+| Replica to Neon (day-level + user content) | Stay on the device forever |
+|---|---|
+| `dailyMetric`, `sleepSession`, `workout`, `journal`, `metricSeries`, `labMarker`, `liveSession`, `dayOwnership`, optional 5-minute `hrBucket` | `rawBatch`, BLE cursors / `strap_trim`, `peripheralId` / bond, puffin captures, 1 Hz `hrSample` / gravity / ADC |
+
+**Conflict rule:** last-write-wins on `updatedAt`, except a locally **user-edited** sleep session always wins over a remote recompute.
+
+---
+
+## Getting started
+
+### 1. Prerequisites
+
+| Need | Why |
+|---|---|
+| **Paid Apple Developer ($99/yr)** | Free sideload expires every 7 days and cannot reliably grant HealthKit, widgets, Live Activities, or Sign in with Apple. |
+| **Xcode** (this tree builds with Xcode 26 / 27 beta) + **[XcodeGen](https://github.com/yonaskolb/XcodeGen)** | `project.yml` is the source of `Strand.xcodeproj`. |
+| **Node.js 20+** | Runs the sync API in [`server/`](server/). |
+| **[Neon](https://neon.tech) project** | Day-level sync is kilobytes/day, not 1 Hz samples. Free/launch tier is enough. |
+| **WHOOP 5.0 / MG** (or 4.0) | Pair the 5.0 strap **only on iPhone**. Keep the official WHOOP app **fully quit**. |
+| **WHOOP CSV export** (recommended) | Import once in **Data Sources** so history exists while 5.0 overnight offload is experimental. |
+
+### 2. Signing identity
+
+These must stay in lockstep. They live in [`project.yml`](project.yml) and [`Packages/StrandDesign/Sources/StrandDesign/ForkIdentity.swift`](Packages/StrandDesign/Sources/StrandDesign/ForkIdentity.swift).
+
+| Setting | Value |
+|---|---|
+| App / iOS bundle ID | `com.mishuTSC.noop` |
+| Widgets | `com.mishuTSC.noop.widgets` |
+| Watch | `com.mishuTSC.noop.watch` |
+| Watch complications | `com.mishuTSC.noop.watch.complications` |
+| App Group | `group.com.mishuTSC.noop` |
+| Background tasks | `com.mishuTSC.noop.debugexport`, `com.mishuTSC.noop.cloudsync`, `com.mishuTSC.noop.cloudsync.processing` |
+| `DEVELOPMENT_TEAM` | empty in `project.yml` — pick your team in Xcode (Signing & Capabilities) |
+
+In [Apple Developer](https://developer.apple.com): enable **Sign in with Apple** for `com.mishuTSC.noop`, create the App Group, and add HealthKit / App Groups / Sign in with Apple on the iOS App ID.
+
+If you already ran upstream NOOP (`com.noopapp.noop`), this fork migrates the Mac SQLite from the old container on first launch so you do not lose history.
+
+### 3. Generate the Xcode project and run
+
+```bash
+brew install xcodegen   # once
+xcodegen generate
+open Strand.xcodeproj
+```
+
+1. Select your **Team** on **NOOPiOS**, **NOOPiOSWidgets**, **NOOPWatch**, and **Strand** (Mac).
+2. Run **NOOPiOS** on a physical iPhone (BLE + background restore need a device).
+3. Run **Strand** on the Mac for the dashboard.
+
+Package tests (optional):
+
+```bash
+export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer   # or Xcode-beta.app
+cd Packages/WhoopStore && swift test
+cd Packages/StrandSync && swift test
+```
+
+### 4. Neon sync API
+
+The iPhone and Mac **never** embed a Postgres URL. Only [`server/`](server/) talks to Neon. Full env notes: [`server/README.md`](server/README.md).
+
+```bash
+cd server
+cp .env.example .env
+# Fill DATABASE_URL, APPLE_CLIENT_ID=com.mishuTSC.noop, JWT_SECRET (long random string)
+npm install
+npm run migrate
+npm run dev          # http://localhost:8787
+```
+
+Deploy the same process to Fly, Railway, or a VPS. Put the **HTTPS origin** in the app.
+
+In the app: **More → Cloud Sync** (iPhone) or sidebar **Cloud Sync** (Mac) → paste the API URL → **Enable cloud sync** → **Sign in with Apple** → **Sync now**.
+
+iOS also pulls via `BGAppRefresh` / `BGProcessing`. Mac pulls on launch and every 15 minutes while the app is open.
+
+### 5. Pair WHOOP 5.0 on the iPhone
+
+1. Fully quit the official WHOOP app (swipe it away) and leave it off.
+2. On iPhone: **Live** or **Devices** → **Guided 5.0 pairing**.
+3. Tap the band until the LEDs flash **blue**.
+4. Wait for **CLIENT_HELLO acked**. Fail copy says “still bonded to another phone,” not a raw HCI log.
+5. Optional last step: send the experimental R22 deep-data sequence (iPhone only). Skip is safe.
+6. Wear overnight. Morning **Today** should show sleep + recovery once enough nights exist (or after CSV import).
+
+On the Mac, **Settings → Mac dashboard** is **on by default** (“Don’t pair WHOOP 5.0 on this Mac”). Live HR can still stream; the Mac will not steal the encrypted bond. Open the Mac after a phone sync to see the same day.
+
+### 6. Daily use
+
+- Wear the strap; iPhone owns BLE restore (`bluetooth-central`) and history offload.
+- Optional: **Settings → WHOOP-familiar names** to label Charge / Effort / Rest as Recovery / Strain / Sleep.
+- Sleep Coach is on the Sleep tab; Strain Coach is on Today.
+- Journal is under **More** on iPhone (same Insights journal).
+- Leave Test Centre / puffin / R22 probes under **Settings → Experimental**.
+
+---
+
+## Repository layout
+
+```
+.
+├── project.yml                 # XcodeGen source of truth (bundle IDs, App Group, targets)
+├── Strand.xcodeproj/           # Generated — run `xcodegen generate`, do not hand-edit
+│
+├── Strand/                     # Shared SwiftUI app code (macOS target + most of iOS)
+│   ├── App/                    # AppModel, RootView (Mac sidebar), composition root
+│   ├── BLE/                    # CoreBluetooth, WHOOP 4/5 decode seam, restore ID
+│   ├── Collect/                # Backfiller, Collector, StorePaths (SQLite location)
+│   ├── Data/                   # Repository, importers, profile, HealthKit glue on iOS
+│   ├── Liquid/                 # Today (LiquidTodayView) + live session chrome
+│   ├── Onboarding/             # First-run + Whoop5PairingWizard
+│   ├── Screens/                # Sleep, Live, Settings, CloudSyncView, CoachCards, …
+│   ├── System/                 # CloudSyncScheduler, MacDashboardMode, ScoreNames
+│   └── Resources/              # Info.plist, entitlements, Localizable.xcstrings
+├── StrandTests/                # macOS app unit tests
+│
+├── StrandiOS/                  # iOS @main shell (RootTabView, HealthKit, Live Activities)
+├── StrandiOSShared/            # Widget snapshot shared with the extension
+├── StrandiOSWidgets/           # Home / lock-screen widgets + Live Activity
+├── NOOPWatch/                  # Watch app (reads App Group snapshot)
+├── NOOPWatchComplications/     # Watch complications
+│
+├── Packages/                   # Cross-platform Swift (iOS 16+ / macOS 13+)
+│   ├── WhoopProtocol/          # BLE framing, CRC, command/event/packet decode
+│   ├── WhoopStore/             # GRDB/SQLite, migrations (v24), CloudSyncStore
+│   ├── StrandAnalytics/        # HRV / recovery / strain / sleep math
+│   ├── StrandImport/           # WHOOP CSV + Apple Health importers
+│   ├── StrandSync/             # JWT + push/pull client (no Neon URL)
+│   ├── StrandDesign/           # Design system + ForkIdentity
+│   ├── OuraProtocol/           # Optional Oura BLE (clean-room)
+│   └── NoopLocalAccess/        # Local MCP / DB path resolver (both bundle IDs)
+│
+├── server/                     # Personal Neon sync API (Hono + jose)
+│   ├── src/index.ts            # POST /v1/auth/apple, /v1/sync/push, GET /v1/sync/pull
+│   ├── src/auth.ts             # Apple identity token → app JWT
+│   ├── src/migrate.ts          # Applies schema.sql
+│   ├── src/schema.sql          # users + sync_docs (JSONB) + RLS
+│   ├── .env.example            # DATABASE_URL, APPLE_CLIENT_ID, JWT_SECRET
+│   └── README.md
+│
+├── android/                    # Upstream Android app (not the iPhone daily-driver path)
+├── Tools/                      # Backfill CLI, capture helpers
+├── docs/                       # Protocol, iOS, analytics, privacy
+├── LICENSE                     # PolyForm Noncommercial 1.0.0
+└── README.md                   # This file
+```
+
+**Sync API surface** (`server/`):
+
+| Method | Path | Purpose |
+|---|---|---|
+| `GET` | `/health` | Liveness |
+| `POST` | `/v1/auth/apple` | Exchange Apple identity token (or `DEV_SYNC_SECRET` locally) for a JWT |
+| `POST` | `/v1/sync/push` | Upsert day-level rows by natural key |
+| `GET` | `/v1/sync/pull?since=` | Changeset since unix cursor |
+
+---
+
 ## Why NOOP
 
 You bought the strap. The biometric stream it produces is yours. NOOP is built on
@@ -186,11 +374,11 @@ that premise:
 
 - **Own your data.** NOOP reads heart rate, R-R intervals, SpO₂, skin temperature,
   respiration, accelerometer/gravity, battery, and event data straight off the
-  strap over Bluetooth and writes it to a local SQLite database. Nothing is
-  uploaded anywhere.
-- **Account-free and local.** NOOP never logs into a WHOOP account and never hits
-  a WHOOP server. It does not bypass any login, paywall, or DRM; it simply talks to
-  a device you own and reads data you generated.
+  strap over Bluetooth and writes it to a local SQLite database. Raw BLE frames
+  and 1 Hz streams never leave the phone. Day-level scores can optionally replicate
+  to **your** Neon project through **your** sync API.
+- **No WHOOP account.** NOOP never logs into a WHOOP account and never hits a
+  WHOOP server. Sign in with Apple is only for this fork’s iPhone↔Mac replica.
 - **Bring your history.** Already have years of data in the official app or in
   Apple Health? Import the WHOOP CSV export and/or your Apple Health `export.xml`
   once, and it's permanently on your machine.
@@ -211,15 +399,15 @@ shared cross-platform code.
 
 | Screen | What it does |
 |---|---|
-| **Today** (Control Center) | Home dashboard: recovery ring, a "today's synthesis" insight, a grid of stat tiles (recovery, strain, sleep, HRV, RHR, SpO₂, respiratory, steps, weight, calories) each with a 14-day sparkline, live strap **battery %** and HR trend, recent workouts, and a data-sources footer. |
+| **Today** (Control Center) | Home dashboard: recovery ring, Strain Coach, a "today's synthesis" insight, a grid of stat tiles, live strap **battery %** and HR trend, recent workouts, and a data-sources footer. |
 | **Readiness** | An on-device "should you push today?" read that synthesizes established sports-science signals from your own history — HRV vs your baseline (Plews/Buchheit), resting-HR drift (Lamberts), sleeping respiratory-rate drift, training-load balance (acute:chronic workload ratio, Gabbett) and training monotony (Foster) — into a single headline (Primed / Balanced / Strained / Run down) with the drivers behind it. Pure local math, not medical advice. |
-| **Live** | Real-time view of the connected strap — heart rate and frame stream as they arrive (~1 Hz). |
+| **Live** | Real-time view of the connected strap — heart rate and frame stream as they arrive (~1 Hz). **Guided 5.0 pairing** on iPhone; Mac dashboard mode will not take the 5.0 encrypted bond. |
 | **Breathe** | **HRV haptic breathing biofeedback.** The strap both *measures* HRV (R-R intervals) and *buzzes* its haptic motor, so NOOP paces your breath with felt cues (one buzz inhale, two exhale) and shows live HR + rolling RMSSD responding as the session deepens. Presets: Relax 4-6, Coherence 5.5, Box 4-4. Each session reports a **pre/post HRV outcome** so you can see how much you settled. |
 | **Intervals** | **Silent haptic HIIT timer.** The strap buzzes every transition (triple-buzz into WORK, single into REST, 3-2-1 tick at phase ends, long buzz on finish) so you train hands-free. Falls back to a glanceable visual timer with no strap. |
 | **Explore** (Metric Explorer) | Interrogate any single metric over time, built from the metric catalog (`Strand/Data/MetricCatalog.swift`). |
 | **Compare** | Plot two metrics together / against each other over a shared timeline. |
 | **Insights** | Behavioral and correlational insights derived from your own series — including **Activity Cost**, which learns what each activity type typically costs your next-morning recovery (and how long you take to bounce back) from your own history. |
-| **Sleep** | Sleep sessions with a hypnogram, stage breakdown, efficiency, resting HR, and HRV — computed by the on-device sleep stager. Browse back through **past nights**, not just last night. |
+| **Sleep** | Sleep sessions with a hypnogram, Sleep Coach (need / debt / consistency), stage breakdown, efficiency, resting HR, and HRV — computed by the on-device sleep stager. Browse back through **past nights**, not just last night. |
 | **Trends** | Long-range trends across recovery, strain, sleep, and biometrics — and a **shareable one-page PDF report** (recovery / sleep / HRV / resting HR / strain over a range you choose), rendered entirely on-device for a doctor, coach, or your own records. |
 | **Workouts** | Detected and manual exercise sessions with strain and heart-rate detail. Tap any session for a full **detail view** — its HR curve over the workout, time in each HR zone, duration, avg/max HR, and the Effort it added. |
 | **Health** | Biometric overview (HR, HRV, SpO₂, skin temperature, respiratory rate, etc.). |
@@ -227,10 +415,11 @@ shared cross-platform code.
 | **Mind** | A quick **daily mood check-in** that correlates how you feel against your own recovery, sleep and HRV over time — so you can see what actually moves your mood. On-device and **non-clinical**: a self-reflection log, not a mental-health assessment. |
 | **Apple Health** | Browse and reconcile data imported from your Apple Health export. |
 | **Data Sources** | One-tap import of a WHOOP CSV export, an Apple Health export, or a **nutrition CSV** (Cronometer / MacroFactor), plus live-strap status. "Bring your history in once, then it's yours." |
+| **Cloud Sync** | Opt-in Sign in with Apple + push/pull against **your** Neon API (`CloudSyncView`). Neon credentials never enter the app. |
 | **Notifications** | Configure local notifications and thresholds (`Strand/Data/NotificationSettingsStore.swift`). |
 | **Automations** | Turn the strap's physical inputs and live biometrics into Mac actions — all on-device (see below). |
 | **Coach** | An optional **AI Coach** you can ask about your data in plain language. It's the one feature that can ever use the network: off until you add your own key — Anthropic, OpenAI, or any OpenAI-compatible endpoint including a local/self-hosted model (Ollama, LM Studio) — and it sends only a short text summary of recent metrics plus your question, never raw streams or identifiers. With a local model the conversation never leaves your machine. Available on macOS, Android, and iOS. See [`docs/PRIVACY_SECURITY.md`](docs/PRIVACY_SECURITY.md). |
-| **Settings** | Profile, preferences, **step calibration** (tune the stride/step estimate to your own walking), unit choices, the in-app **What's new** changelog, and an opt-in **Experimental** section (WHOOP 5/MG protocol probes). On **iOS**, also **Export for Shortcuts** — a HealthKit-free path that hands your metrics to Apple Health via the Shortcuts app. |
+| **Settings** | Profile, preferences, **WHOOP-familiar names** (Recovery / Strain / Sleep), **Mac dashboard** (don’t pair 5.0 on this Mac), **step calibration**, unit choices, the in-app **What's new** changelog, and an opt-in **Experimental** section (WHOOP 5/MG protocol probes). On **iOS**, also **Export for Shortcuts**. |
 | **Support** | Attribution + **optional** crypto donations. The whole app works without them. |
 
 There is also a **menu-bar extra** (`Strand/MenuBar/MenuBarContent.swift`) with a
@@ -275,9 +464,9 @@ import required.
 
 | Platform | Status |
 |---|---|
-| **macOS** | ✅ Full app (`Strand/`, SwiftUI, macOS 13+). Pairs over BLE, offloads the strap's history, and scores recovery / strain / sleep on-device. The complete feature set above runs here. |
+| **macOS** | ✅ **Dashboard in this fork** (`Strand/`, SwiftUI, macOS 13+). Pulls day-level replica from Neon; does **not** pair WHOOP 5.0 by default. Live HR can still stream. Full feature set above. |
 | **Android** | ✅ Full app (`android/`, Jetpack Compose, Android 8+). Pairs over BLE, persists and scores on-device, and imports WHOOP / Apple Health / Health Connect. Grab the APK from [Releases](https://github.com/NoopApp/noop/releases). |
-| **iOS** | 📲 **Direct download**: an unsigned `.ipa` you sideload with AltStore/SideStore — it signs on your iPhone with your *own* free Apple ID, so there's an anonymous install path with no App Store / developer account (see [docs/IOS.md](docs/IOS.md)). Also still builds from source in Xcode. Shares the cross-platform Swift packages, so scoring matches macOS. Newer and less battle-tested than macOS/Android — live BLE on a real iPhone is still being validated; Apple Health + Live Activity widgets can be limited under a free signing identity. |
+| **iOS** | ✅ **Daily driver in this fork.** Build **NOOPiOS** with a **paid** Apple team (`com.mishuTSC.noop`). Owns the WHOOP 5.0 encrypted bond, overnight offload, widgets / HealthKit / Live Activities, and Cloud Sync background refresh. Free sideload is not the intended path (7-day expiry; missing entitlements). See [Getting started](#getting-started). |
 
 ### Strap support
 
@@ -315,14 +504,12 @@ NOOP is an independent, **experimental** project — capable, but a work in prog
 > standard Bluetooth heart-rate profile, so it streams without a bond. But pairing — needed for the
 > deeper features — does not.)
 >
-> **To pair properly:**
-> 1. **Close the official WHOOP app** on your phone (fully quit it, or turn that phone's Bluetooth off) so
->    it isn't holding the bond.
-> 2. **Put the strap in pairing mode** — on a 5.0/MG, **tap the band repeatedly** (firm taps on the
->    sensor) until the **LEDs flash blue**.
-> 3. In NOOP: **Live → choose "WHOOP 5.0 / MG" → Scan & Connect.** Success looks like
->    *"CLIENT_HELLO acked — link established"* in the strap log (not *"bond refused"*). It can take a
->    couple of attempts.
+> **To pair properly (this fork):**
+> 1. **Close the official WHOOP app** on your phone (fully quit it) so it isn't holding the bond.
+> 2. **Put the strap in pairing mode** — tap the band until the **LEDs flash blue**.
+> 3. On **iPhone**: **Live** or **Devices** → **Guided 5.0 pairing** (or Live → choose WHOOP 5.0 / MG → Scan).
+>    Success looks like *"CLIENT_HELLO acked — link established"* (not *"bond refused"*).
+> 4. Leave the Mac in **dashboard mode** so it does not steal the bond.
 >
 > **Only one device at a time.** Because the strap holds a single bond, don't leave it connected to your
 > phone *and* your Mac (or the WHOOP app) at once — live heart rate will still show on all of them
@@ -353,21 +540,19 @@ needs a little data before everything fills in:
 
 ## Architecture
 
-The repository is split into platform-pure Swift packages plus a macOS app target.
-All packages declare both `.iOS(.v16)` and `.macOS(.v13)`; framework-specific UI is
-guarded with `#if canImport(UIKit)` / `#if canImport(AppKit)`.
+Full tree: [Repository layout](#repository-layout). Packages declare both `.iOS(.v16)`
+and `.macOS(.v13)`; UI-framework code is behind `#if canImport(UIKit)` /
+`#if canImport(AppKit)`.
 
-```
-Strand/                  macOS SwiftUI reference app (this is what you build)
-Packages/
-  WhoopProtocol/         BLE frame parsing, CRC, command/event/packet decode
-  WhoopStore/            GRDB/SQLite persistence (migrations, streams, caches)
-  StrandAnalytics/       HRV / recovery / strain / sleep / correlation math
-  StrandImport/          WHOOP CSV + Apple Health importers
-  StrandDesign/          SwiftUI design system (palette, components, charts)
-Tools/Backfill/          CLI tool for backfilling decoded data
-Fixtures/                sample WHOOP export for tests
-```
+| Package | Responsibility |
+|---|---|
+| `WhoopProtocol` | BLE framing, CRC, command/event/packet decode |
+| `WhoopStore` | Local SQLite (GRDB), migrations through **v24** (`updatedAt` / tombstones / `hrBucket`) |
+| `StrandAnalytics` | HRV / recovery / strain / sleep / correlation math |
+| `StrandImport` | WHOOP CSV + Apple Health importers |
+| `StrandSync` | Cloud sync client (JWT in Keychain; Neon URL never in the app) |
+| `StrandDesign` | SwiftUI design system + `ForkIdentity` |
+| `server/` | Hono API → Neon (`users`, `sync_docs`) |
 
 ### `WhoopProtocol` — the protocol-support core
 
@@ -392,7 +577,7 @@ offload, and live notifications.
 
 Everything is stored on-device in SQLite (using
 [GRDB.swift](https://github.com/groue/GRDB.swift)). The schema is a versioned
-migrator (`Database.swift`, currently through `v9`). Examples of decoded-stream
+migrator (`Database.swift`, currently through **v24**). Examples of decoded-stream
 tables created in `v1`–`v3`:
 
 ```sql
@@ -403,8 +588,9 @@ CREATE TABLE skinTempSample(deviceId TEXT, ts INTEGER, raw INTEGER, PRIMARY KEY(
 CREATE TABLE respSample    (deviceId TEXT, ts INTEGER, raw INTEGER, PRIMARY KEY(deviceId, ts));
 ```
 
-Later migrations add server-derived metric caches (`sleepSession`, `dailyMetric`),
-cursors, a raw frame outbox, and more.
+Later migrations add day-level caches (`sleepSession`, `dailyMetric`),
+cursors, a raw frame outbox, cloud-sync metadata (`updatedAt`, `deletedAt`,
+`syncTombstone`), and optional 5-minute `hrBucket` rows.
 
 ### `StrandAnalytics` — transparent, on-device math
 
@@ -440,41 +626,33 @@ Palette, typography, motion, and reusable components/charts (`RecoveryRing`,
 `StrainGauge`, `Hypnogram`, `Sparkline`, `TrendChart`, `YearHeatStrip`,
 `StrandCard`, `StatePill`, …) — no external UI dependencies.
 
+### `StrandSync` — personal replica client
+
+Marks dirty day-level rows, pull-then-push against the API in [`server/`](server/),
+stores cursors in WhoopStore, and keeps the JWT in the Keychain. Wired from
+`AppModel` (launch + timer) and `CloudSyncScheduler` (iOS background tasks).
+
 ---
 
-## Quickstart (macOS)
+## Quickstart
 
-**Requirements:** macOS 13+, Xcode 15+ (Swift 5.9), and a Mac with Bluetooth. To
-pair live, you need your own WHOOP strap; to just explore, you can import a CSV /
-Apple Health export instead.
+Follow **[Getting started](#getting-started)** for signing, Neon, and 5.0 pairing.
 
-The Xcode project is generated from [`project.yml`](project.yml) with
-[XcodeGen](https://github.com/yonaskolb/XcodeGen).
+Short version:
 
 ```bash
-# 1. Clone
-git clone <your-fork-url> NOOP
-cd NOOP
-
-# 2. (Re)generate the Xcode project from project.yml
-brew install xcodegen   # if you don't have it
+brew install xcodegen
 xcodegen generate
-
-# 3. Open and run
 open Strand.xcodeproj
-# Select the "Strand" scheme → Run (⌘R). The built app is named NOOP.
+# NOOPiOS on a physical iPhone (strap home)
+# Strand on the Mac (dashboard)
+cd server && cp .env.example .env && npm install && npm run migrate && npm run dev
 ```
 
-Notes:
+Bundle id **`com.mishuTSC.noop`**, App Group **`group.com.mishuTSC.noop`**, product
+name **NOOP**. Swift Package Manager resolves GRDB.swift, ZIPFoundation, MarkdownUI.
 
-- Bundle id `com.noopapp.noop`, product name **NOOP**, sandboxed with the
-  Bluetooth and user-selected-files entitlements.
-- Swift Package Manager resolves the only third-party dependencies automatically:
-  **GRDB.swift** (SQLite) and **ZIPFoundation** (export unzip).
-- Run the tests from Xcode (the `StrandTests` target + each package's test target),
-  or per-package with `swift test` inside `Packages/<Name>/`.
-
-To explore without an Xcode project, the packages build on their own:
+To explore a package without Xcode:
 
 ```bash
 cd Packages/WhoopProtocol && swift build && swift test
@@ -485,28 +663,33 @@ cd Packages/WhoopProtocol && swift build && swift test
 ## How your data flows
 
 ```
-WHOOP strap ──BLE──▶ Strand/BLE + Strand/Collect ──▶ WhoopProtocol (decode)
+WHOOP strap ──BLE──▶ iPhone Strand/BLE + Collect ──▶ WhoopProtocol (decode)
                                                           │
 WHOOP CSV   ─┐                                            ▼
-Apple Health ├─▶ StrandImport (parse) ──────────▶ WhoopStore (local SQLite)
+Apple Health ├─▶ StrandImport ──────────────────▶ WhoopStore (local SQLite)
 Nutrition CSV┘                                            │
-                                                          ▼
-                                            StrandAnalytics (recovery/strain/
-                                            HRV/sleep, on-device)
+                                                          ├─▶ StrandAnalytics (on-device scores)
                                                           │
-                                                          ▼
-                                          Strand (SwiftUI) + StrandDesign
+                                                          └─▶ StrandSync ──HTTPS──▶ server/ ──▶ Neon
+                                                                                      │
+Mac WhoopStore ◀──────── pull ──────────────────────────── StrandSync ◀───────────────┘
 ```
 
-Every arrow stays on your machine.
+1 Hz streams and raw BLE frames never go to Neon. Scores on screen are still
+on-device approximations (Charge / Effort / Rest), not WHOOP’s cloud numbers.
 
 ---
 
 ## Privacy
 
-**Offline by design.** NOOP has no server, no telemetry, and no account. Your
-strap data, imports, and computed metrics live in a local SQLite database on your
-device and never leave it.
+**Local-first.** The biometric pipeline — strap → decode → SQLite — has no WHOOP
+cloud and no telemetry. This fork adds an **opt-in** replica: Sign in with Apple
+issues a JWT; the app pushes day-level rows to **your** API. Neon credentials stay
+on the server. Raw samples, bond IDs, and puffin captures are not synced.
+
+The optional **AI Coach** is a separate network path and still requires your own
+API key. See [`docs/PRIVACY_SECURITY.md`](docs/PRIVACY_SECURITY.md) for the upstream
+offline model; treat Cloud Sync as this fork’s extra consent surface.
 
 ---
 
@@ -590,11 +773,15 @@ That's it — copy away.
 
 ## Docs
 
-- [`CHANGELOG.md`](CHANGELOG.md) — release history and what to expect (also shown in-app under **What's new**).
-- [`DISCLAIMER.md`](DISCLAIMER.md) — trademark, interoperability, and medical/legal notice.
-- [`ATTRIBUTION.md`](ATTRIBUTION.md) — full credits and licensing notes.
-- [`docs/DONATIONS.md`](docs/DONATIONS.md) — optional donation addresses (also in-app under **Support**).
-- [`project.yml`](project.yml) — XcodeGen project definition (source of `Strand.xcodeproj`).
+- [`server/README.md`](server/README.md) — Neon sync API setup and deploy.
+- [`docs/IOS.md`](docs/IOS.md) — iOS install notes (upstream sideload vs this fork’s paid signing).
+- [`docs/WHOOP5_DEEP_DATA.md`](docs/WHOOP5_DEEP_DATA.md) — 5.0 overnight / R22 status.
+- [`docs/BUILD.md`](docs/BUILD.md) — extra build detail.
+- [`docs/PROTOCOL.md`](docs/PROTOCOL.md) — BLE protocol notes.
+- [`CHANGELOG.md`](CHANGELOG.md) — release history (also **What's new** in-app).
+- [`DISCLAIMER.md`](DISCLAIMER.md) — trademark, interoperability, medical/legal notice.
+- [`ATTRIBUTION.md`](ATTRIBUTION.md) — credits and licensing notes.
+- [`project.yml`](project.yml) — XcodeGen project definition.
 
 ---
 

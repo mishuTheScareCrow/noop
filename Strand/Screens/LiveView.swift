@@ -4,6 +4,7 @@ import AppKit
 #endif
 import StrandDesign
 import StrandAnalytics
+import StrandSync
 import WhoopProtocol
 import WhoopStore
 
@@ -65,6 +66,7 @@ struct LiveView: View {
     /// Manual HRV snapshot (#127) — presents the "Take an HRV reading" screen as a sheet. Entry sits in
     /// the Session console and is only enabled while bonded (the reading needs the live R-R stream).
     @State private var showHRVSnapshot = false
+    @State private var showWhoop5Wizard = false
 
     var body: some View {
         ScreenScaffold(title: "Live Body Console",
@@ -80,6 +82,17 @@ struct LiveView: View {
                 // also appears in Settings). A 5/MG strap still bonded to the WHOOP app refuses pairing
                 // with "Encryption is insufficient" — this tells the user to free it and re-pair.
                 if let hint = live.pairingHint { pairingHintBanner(hint) }
+                #if os(macOS)
+                if MacDashboardMode.isEnabled {
+                    pairingHintBanner(macDashboardCopy)
+                }
+                #endif
+                if live.historySyncExperimental {
+                    pairingHintBanner("Connected with live heart rate. History sync is still experimental on WHOOP 5.0 — overnight scores stay incomplete until deeper packets arrive.")
+                }
+                if live.backfilling {
+                    pairingHintBanner("Syncing strap history (last ~14 days)… \(live.syncChunksThisSession) chunks so far. Not a percent — the protocol does not advertise remaining work.")
+                }
                 // Primary Connect affordance, surfaced ABOVE the fold whenever there's no link. The real
                 // Scan & Connect control otherwise lives in `controls` (below the Signal Trust grid), so
                 // an offline user saw only inert copy up top. Gated purely on `!live.connected`, so it
@@ -132,6 +145,11 @@ struct LiveView: View {
             // derives R-R from the optical pulse signal (noisier) while a WHOOP 4 / chest strap is
             // electrical R-R. Driven off the picked strap model, mirroring the Android twin.
             HRVSnapshotView(onClose: { showHRVSnapshot = false }, source: hrvSnapshotSource)
+                .environmentObject(model)
+                .environmentObject(live)
+        }
+        .sheet(isPresented: $showWhoop5Wizard) {
+            Whoop5PairingWizard(onFinished: { showWhoop5Wizard = false })
                 .environmentObject(model)
                 .environmentObject(live)
         }
@@ -409,6 +427,14 @@ struct LiveView: View {
         .accessibilityLabel("Reconnect help: \(guide)")
     }
 
+    private var macDashboardCopy: String {
+        var line = "Dashboard mode: this Mac will not take the WHOOP 5.0 encrypted bond. Pair on iPhone. Live HR can still stream here."
+        if let at = CloudSyncSettings.lastSuccessAt {
+            line += " Last cloud sync \(at.formatted(date: .abbreviated, time: .shortened))."
+        }
+        return line
+    }
+
     private func pairingHintBanner(_ hint: String) -> some View {
         HStack(alignment: .top, spacing: 10) {
             Image(systemName: "exclamationmark.triangle.fill")
@@ -537,6 +563,12 @@ struct LiveView: View {
                     Spacer(minLength: 0)
                 }
                 scanButton
+                if selectedModel == .whoop5mg && !MacDashboardMode.isEnabled {
+                    NoopButton("Guided 5.0 pairing", systemImage: "dot.radiowaves.left.and.right",
+                               kind: .secondary, fullWidth: true) {
+                        showWhoop5Wizard = true
+                    }
+                }
             }
         }
         .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous)

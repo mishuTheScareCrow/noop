@@ -114,6 +114,10 @@ private struct HealthFirstRunContent: View {
                 // Even with no history yet, a freshly-connected strap can be told to sync now (#364) —
                 // so the control is reachable before the screen has any data to show.
                 SyncStatusSection()
+                Text("MG ECG and cuffless blood pressure are not offered. Rhythm is a beat-to-beat picture, not an ECG.")
+                    .font(StrandFont.caption)
+                    .foregroundStyle(StrandPalette.textTertiary)
+                    .fixedSize(horizontal: false, vertical: true)
                 ComingSoon(what: "No biometrics yet. Import your WHOOP export (and Apple Health if you have it) in Data Sources to fill this in.")
             }
         } else {

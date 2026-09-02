@@ -51,6 +51,7 @@ private struct DevicesContent: View {
 
     // Sheets / alerts
     @State private var showAddWizard = false
+    @State private var showWhoop5Wizard = false
     @State private var switchTarget: PairedDevice?
     @State private var renameTarget: PairedDevice?
     @State private var renameDraft = ""
@@ -108,6 +109,14 @@ private struct DevicesContent: View {
 
             addButton
                 .staggeredAppear(index: activeDevices.count)
+            #if os(iOS)
+            NoopButton("Guided 5.0 pairing", systemImage: "dot.radiowaves.left.and.right",
+                       kind: .secondary, fullWidth: true) {
+                showWhoop5Wizard = true
+            }
+            .accessibilityLabel("Guided WHOOP 5.0 pairing")
+            .staggeredAppear(index: activeDevices.count + 1)
+            #endif
 
             if !removedDevices.isEmpty { removedSection }
 
@@ -117,6 +126,11 @@ private struct DevicesContent: View {
         // scan/register path: WHOOP present-scan for WHOOP families, StandardHRSource for HR straps).
         .sheet(isPresented: $showAddWizard) {
             AddDeviceWizard(live: live) { showAddWizard = false }
+                .environmentObject(model)
+                .environmentObject(live)
+        }
+        .sheet(isPresented: $showWhoop5Wizard) {
+            Whoop5PairingWizard(onFinished: { showWhoop5Wizard = false })
                 .environmentObject(model)
                 .environmentObject(live)
         }

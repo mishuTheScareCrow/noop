@@ -40,7 +40,7 @@ final class MigrationTests: XCTestCase {
             let cols = try await store.columnNamesForTest(table: table)
             XCTAssertTrue(cols.contains("synced"), "\(table) missing synced column")
         }
-        XCTAssertEqual(WhoopStoreInfo.schemaVersion, 18)
+        XCTAssertEqual(WhoopStoreInfo.schemaVersion, 24)
     }
 
     /// v13 adds the `userEdited` flag to sleepSession (user-corrected wake times survive re-sync).
@@ -62,5 +62,19 @@ final class MigrationTests: XCTestCase {
         let store = try await WhoopStore.inMemory()
         let cols = try await store.columnNamesForTest(table: "pairedDevice")
         XCTAssertTrue(cols.contains("peripheralId"), "pairedDevice missing v16 peripheralId column")
+    }
+
+    func testV23AddsUpdatedAtAndTombstones() async throws {
+        let store = try await WhoopStore.inMemory()
+        for table in ["dailyMetric", "sleepSession", "journal", "workout", "appleDaily",
+                      "metricSeries", "labMarker", "liveSession", "dayOwnership"] {
+            let cols = try await store.columnNamesForTest(table: table)
+            XCTAssertTrue(cols.contains("updatedAt"), "\(table) missing updatedAt")
+            XCTAssertTrue(cols.contains("deletedAt"), "\(table) missing deletedAt")
+        }
+        let tables = try await store.tableNames()
+        XCTAssertTrue(tables.contains("syncTombstone"))
+        XCTAssertTrue(tables.contains("hrBucket"))
+        XCTAssertEqual(WhoopStoreInfo.schemaVersion, 24)
     }
 }

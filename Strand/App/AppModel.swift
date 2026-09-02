@@ -4,6 +4,7 @@ import WhoopProtocol
 import WhoopStore
 import StrandAnalytics
 import StrandImport
+import StrandSync
 #if os(iOS)
 import UserNotifications
 #endif
@@ -55,6 +56,9 @@ final class AppModel: ObservableObject {
     let behavior = BehaviorStore()
     /// On-device WHOOP-style recovery/strain/sleep computation from raw strap streams.
     let intelligence: IntelligenceEngine
+
+    /// Personal Neon replica (iPhone ↔ Mac). The engine never embeds a database URL.
+    let cloudSync = CloudSyncEngine()
 
     /// Opt-in AI coach (bring-your-own-key) , the one networked feature, off until the user enables it.
     let coach: AICoachEngine
@@ -350,6 +354,10 @@ final class AppModel: ObservableObject {
             #endif
             await self.repo.refresh()                          // surface any imported data at once
             await self.wireSourceCoordinator()                 // dormant unless a generic strap is active
+            if CloudSyncSettings.isEnabled, let store = await self.repo.storeHandle() {
+                _ = await self.cloudSync.sync(store: store, deviceId: self.deviceId)
+            }
+            CloudSyncScheduler.schedule()
             try? await Task.sleep(nanoseconds: 6_000_000_000)  // give the first offload a moment
             // FIX 2(a): DEFER the heavy one-shot 4000-day heal/rescore while an import is in flight. A
             // large Apple Health import is the worst-case launch overlap , running a 4000-iteration heal
@@ -391,6 +399,9 @@ final class AppModel: ObservableObject {
                 // v5: recompute the skin-temp suite snapshots (cycle phase + body clock) from the
                 // freshly-scored history so the Health hub cards read a ready result.
                 await self.refreshV5Signals()
+                if CloudSyncSettings.isEnabled, let store = await self.repo.storeHandle() {
+                    _ = await self.cloudSync.sync(store: store, deviceId: self.deviceId)
+                }
                 try? await Task.sleep(nanoseconds: 900_000_000_000)  // 15 min, matches the offload cadence
             }
         }
@@ -787,6 +798,10 @@ final class AppModel: ObservableObject {
         let chosen = model
             ?? UserDefaults.standard.string(forKey: "selectedWhoopModel").flatMap(WhoopModel.init(rawValue:))
             ?? .whoop4
+        if MacDashboardMode.isEnabled, chosen == .whoop5mg {
+            live.pairingHint = "This Mac is in dashboard mode. Pair WHOOP 5.0 on your iPhone so it keeps the only encrypted bond. Live heart rate can still stream here."
+            return
+        }
         ble.connect(model: chosen)
     }
     func disconnect() { ble.disconnect() }

@@ -620,6 +620,26 @@ struct SettingsView: View {
                     .fixedSize()
                     .accessibilityLabel("Effort scale")
                 }
+                rowDivider
+                FormRow(label: "WHOOP-familiar names") {
+                    Toggle("Recovery / Strain / Sleep", isOn: Binding(
+                        get: { UserDefaults.standard.bool(forKey: ScoreNames.familiarKey) },
+                        set: { UserDefaults.standard.set($0, forKey: ScoreNames.familiarKey) }
+                    ))
+                    .labelsHidden()
+                    .accessibilityLabel("WHOOP-familiar score names")
+                }
+                #if os(macOS)
+                rowDivider
+                FormRow(label: "Mac dashboard") {
+                    Toggle("Don’t pair WHOOP 5.0 on this Mac", isOn: Binding(
+                        get: { MacDashboardMode.isEnabled },
+                        set: { MacDashboardMode.setEnabled($0) }
+                    ))
+                    .labelsHidden()
+                    .accessibilityLabel("Mac dashboard mode")
+                }
+                #endif
             }
         }
     }

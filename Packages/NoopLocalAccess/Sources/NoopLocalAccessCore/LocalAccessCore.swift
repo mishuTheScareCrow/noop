@@ -63,7 +63,9 @@ public struct LocalAccessConfiguration: Equatable, Sendable {
 }
 
 public enum DatabasePathResolver {
-    public static let productionBundleID = "com.noopapp.noop"
+    public static let productionBundleID = "com.mishuTSC.noop"
+    /// Previous upstream bundle — still scanned so a Mac that already ran stock NOOP keeps its SQLite.
+    public static let legacyBundleID = "com.noopapp.noop"
 
     public static func resolve(configuration: LocalAccessConfiguration) throws -> String {
         let fm = FileManager.default
@@ -85,7 +87,7 @@ public enum DatabasePathResolver {
     }
 
     public static func candidates(bundleID: String? = nil, home: String = FileManager.default.homeDirectoryForCurrentUser.path) -> [String] {
-        var ids = [productionBundleID]
+        var ids = [productionBundleID, legacyBundleID]
         if let bundleID, bundleID != productionBundleID {
             ids.insert(bundleID, at: 0)
         }

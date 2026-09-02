@@ -48,7 +48,7 @@ public enum RhythmConsent {
     /// "consider a clinician" verdict — this is a visualization, not a screen.
     public static let points: [(String, String)] = [
         (String(localized: "Experimental, and not a medical device"),
-         String(localized: "This is an experimental wellness visualization of your beat-to-beat timing. It is NOT an ECG, and it cannot diagnose, detect, or rule out any heart condition.")),
+         String(localized: "This is an experimental wellness visualization of your beat-to-beat timing. It is NOT an ECG, and it cannot diagnose, detect, or rule out any heart condition. WHOOP MG ECG and cuffless blood pressure are not available in this app.")),
         (String(localized: "It is a picture, not a verdict"),
          String(localized: "It shows the shape of your heartbeat timing and a plain-language description of how steady it looked. It does not tell you whether anything is right or wrong.")),
         (String(localized: "Variation is normal and often benign"),

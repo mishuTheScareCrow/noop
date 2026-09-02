@@ -23,6 +23,7 @@ enum NavItem: String, CaseIterable, Identifiable, Hashable {
     case xiaomi = "Mi Band"
     case dataSources = "Data Sources"
     case backupSync = "Backup & Sync"
+    case cloudSync = "Cloud Sync"
     case fusedRecord = "Your Data, Fused"
     case devices = "Devices"
     case notifications = "Notifications"
@@ -59,6 +60,7 @@ enum NavItem: String, CaseIterable, Identifiable, Hashable {
         case .xiaomi: return "Mi Band"
         case .dataSources: return "Data Sources"
         case .backupSync: return "Backup & Sync"
+        case .cloudSync: return "Cloud Sync"
         case .fusedRecord: return "Your Data, Fused"
         case .devices: return "Devices"
         case .notifications: return "Notifications"
@@ -102,6 +104,7 @@ enum NavItem: String, CaseIterable, Identifiable, Hashable {
         case .xiaomi: return String(localized: "Mi Band")
         case .dataSources: return String(localized: "Data Sources")
         case .backupSync: return String(localized: "Backup & Sync")
+        case .cloudSync: return String(localized: "Cloud Sync")
         case .fusedRecord: return String(localized: "Your Data, Fused")
         case .devices: return String(localized: "Devices")
         case .notifications: return String(localized: "Notifications")
@@ -137,6 +140,7 @@ enum NavItem: String, CaseIterable, Identifiable, Hashable {
         case .xiaomi: return "figure.walk.motion"
         case .dataSources: return "square.and.arrow.down.fill"
         case .backupSync: return "externaldrive.fill.badge.icloud"
+        case .cloudSync: return "icloud.and.arrow.up.fill"
         case .fusedRecord: return "square.stack.3d.up.fill"
         case .devices: return "badge.plus.radiowaves.right"
         case .notifications: return "bell.badge.fill"
@@ -177,7 +181,7 @@ struct NavGroup: Identifiable {
             .labBook, .rhythm, .trends,
         ]),
         NavGroup(title: "Data & App", id: "data_app", items: [
-            .devices, .dataSources, .appleHealth, .xiaomi, .backupSync, .fusedRecord,
+            .devices, .dataSources, .appleHealth, .xiaomi, .backupSync, .cloudSync, .fusedRecord,
             .notifications, .automation, .smartAlarm, .settings, .support, .testCentre,
         ]),
     ]
@@ -434,6 +438,7 @@ struct RootView: View {
         case .xiaomi: XiaomiBandView()
         case .dataSources: DataSourcesView()
         case .backupSync: BackupSyncView()
+        case .cloudSync: CloudSyncView()
         case .fusedRecord: FusedRecordHost()
         case .devices: DevicesView()
         case .notifications: NotificationSettingsView()

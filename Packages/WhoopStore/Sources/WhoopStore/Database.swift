@@ -446,6 +446,79 @@ extension WhoopStore {
                 t.primaryKey(["deviceId", "startTs"])
             }
         }
+
+        // v23: cloud-sync metadata for the personal Neon replica. Day-level / user-content tables
+        // get `updatedAt` (unix seconds) so a push/pull can be incremental. Soft-delete lives in
+        // `syncTombstone` so existing DELETE statements automatically publish a tombstone via trigger.
+        // Stream tables (hrSample, rawBatch, cursors) stay local — never cloud-synced.
+        migrator.registerMigration("v23-cloud-sync-meta") { db in
+            try db.create(table: "syncTombstone") { t in
+                t.column("collection", .text).notNull()
+                t.column("naturalKey", .text).notNull()
+                t.column("deletedAt", .integer).notNull()
+                t.primaryKey(["collection", "naturalKey"])
+            }
+            let now = Int(Date().timeIntervalSince1970)
+            let tables: [(name: String, keyCols: [String])] = [
+                ("dailyMetric", ["deviceId", "day"]),
+                ("sleepSession", ["deviceId", "startTs"]),
+                ("journal", ["deviceId", "day", "question"]),
+                ("workout", ["deviceId", "startTs", "sport"]),
+                ("appleDaily", ["deviceId", "day"]),
+                ("metricSeries", ["deviceId", "day", "key"]),
+                ("labMarker", ["id"]),
+                ("liveSession", ["deviceId", "startTs"]),
+                ("dayOwnership", ["day"]),
+            ]
+            for table in tables {
+                try db.alter(table: table.name) { t in
+                    t.add(column: "updatedAt", .integer).notNull().defaults(to: now)
+                    t.add(column: "deletedAt", .integer)
+                }
+                try db.execute(sql: "CREATE INDEX IF NOT EXISTS idx_\(table.name)_updatedAt ON \(table.name)(updatedAt)")
+                let whereKey = table.keyCols.map { "\($0) = NEW.\($0)" }.joined(separator: " AND ")
+                let oldKey = table.keyCols.map { "OLD.\($0)" }.joined(separator: " || '|' || ")
+                try db.execute(sql: """
+                    CREATE TRIGGER IF NOT EXISTS \(table.name)_touch_ai AFTER INSERT ON \(table.name)
+                    BEGIN
+                      UPDATE \(table.name) SET updatedAt = CAST(strftime('%s','now') AS INTEGER)
+                      WHERE \(whereKey) AND (updatedAt IS NULL OR updatedAt = 0);
+                    END;
+                    """)
+                try db.execute(sql: """
+                    CREATE TRIGGER IF NOT EXISTS \(table.name)_touch_au AFTER UPDATE ON \(table.name)
+                    WHEN NEW.updatedAt IS OLD.updatedAt
+                    BEGIN
+                      UPDATE \(table.name) SET updatedAt = CAST(strftime('%s','now') AS INTEGER)
+                      WHERE \(whereKey);
+                    END;
+                    """)
+                try db.execute(sql: """
+                    CREATE TRIGGER IF NOT EXISTS \(table.name)_tombstone_ad AFTER DELETE ON \(table.name)
+                    BEGIN
+                      INSERT INTO syncTombstone(collection, naturalKey, deletedAt)
+                      VALUES ('\(table.name)', \(oldKey), CAST(strftime('%s','now') AS INTEGER))
+                      ON CONFLICT(collection, naturalKey) DO UPDATE SET deletedAt = excluded.deletedAt;
+                    END;
+                    """)
+            }
+        }
+
+        // v24: persisted 5-minute HR buckets for optional Neon sample sync (Mac dashboard Deep Timeline
+        // without shipping 1 Hz rows). Filled from hrSample by `refreshHrBuckets`.
+        migrator.registerMigration("v24-hr-bucket") { db in
+            try db.create(table: "hrBucket") { t in
+                t.column("deviceId", .text).notNull()
+                t.column("bucketTs", .integer).notNull()
+                t.column("avgBpm", .double).notNull()
+                t.column("minBpm", .double).notNull()
+                t.column("maxBpm", .double).notNull()
+                t.column("n", .integer).notNull()
+                t.column("updatedAt", .integer).notNull().defaults(to: 0)
+                t.primaryKey(["deviceId", "bucketTs"])
+            }
+            try db.execute(sql: "CREATE INDEX IF NOT EXISTS idx_hrBucket_updatedAt ON hrBucket(updatedAt)")
+        }
         return migrator
     }
 }

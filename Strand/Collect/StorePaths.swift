@@ -1,4 +1,8 @@
 import Foundation
+import StrandDesign
+#if os(macOS)
+import Darwin
+#endif
 enum StorePaths {
     /// `<AppSupport>/OpenWhoop/whoop.sqlite`, creating the directory if needed.
     static func defaultDatabasePath() throws -> String {
@@ -37,6 +41,16 @@ enum StorePaths {
         if containerAppSupport != appSupport {
             migrateLegacyStoreIfNeeded(from: appSupport.appendingPathComponent("OpenWhoop", isDirectory: true),
                                        to: base, dbURL: dbURL)
+            let realHome: URL = {
+                if let pw = getpwuid(getuid()), let dir = pw.pointee.pw_dir {
+                    return URL(fileURLWithPath: String(cString: dir), isDirectory: true)
+                }
+                return FileManager.default.homeDirectoryForCurrentUser
+            }()
+            let upstreamContainer = realHome
+                .appendingPathComponent("Library/Containers/com.noopapp.noop/Data/Library/Application Support/OpenWhoop",
+                                        isDirectory: true)
+            migrateLegacyStoreIfNeeded(from: upstreamContainer, to: base, dbURL: dbURL)
         }
         #endif
 
@@ -50,7 +64,7 @@ enum StorePaths {
     /// other platforms keep the plain Application Support directory.
     private static func macOSProductionContainerAppSupport(defaultingTo appSupport: URL) -> URL {
         #if os(macOS)
-        let productionBundleID = "com.noopapp.noop"
+        let productionBundleID = ForkIdentity.bundleID
         guard Bundle.main.bundleIdentifier == productionBundleID else { return appSupport }
 
         let containerSegment = "/Library/Containers/\(productionBundleID)/Data/"

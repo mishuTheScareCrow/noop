@@ -66,6 +66,9 @@ android/app/release/
 .vscode/
 *.iml
 
+node_modules/
+server/node_modules/
+
 # ── Misc / secrets (never commit) ───────────────────────────────
 *.log
 .env

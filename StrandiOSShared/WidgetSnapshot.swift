@@ -1,4 +1,5 @@
 import Foundation
+import StrandDesign
 
 /// Small, Codable glance snapshot shared between the iOS app and its widget/Live-Activity extension
 /// via an App Group. The app writes it; the widget reads it. Keeping it tiny avoids any cross-process
@@ -40,7 +41,7 @@ public struct WidgetSnapshot: Codable, Equatable {
     /// each carry the key in their generated Info.plist).
     public static let suiteName: String = {
         Bundle.main.object(forInfoDictionaryKey: "AppGroupIdentifier") as? String
-            ?? "group.com.noopapp.noop"
+            ?? ForkIdentity.appGroupID
     }()
     public static let storageKey = "noop.widget.snapshot"
 

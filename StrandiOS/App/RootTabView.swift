@@ -315,6 +315,8 @@ struct RootTabView: View {
                     MoreRow("Mi Band", "figure.walk.motion") { XiaomiBandView() }
                     MoreRow("Data Sources", "externaldrive.fill") { DataSourcesView() }
                     MoreRow("Backup & Sync", "externaldrive.fill.badge.icloud") { BackupSyncView() }
+                    MoreRow("Cloud Sync", "icloud.and.arrow.up.fill") { CloudSyncView() }
+                    MoreRow("Journal", "pencil.and.list.clipboard") { InsightsView() }
                     // #155: HealthKit-free Apple Health path for sideloaded installs (Siri Shortcut
                     // reads the opt-in Documents/noop_sync.txt drop file).
                     MoreRow("Shortcuts Export", "square.and.arrow.up.fill") { ShortcutExportSettingsView() }
