@@ -31,7 +31,7 @@ enum TemperatureUnit: String, CaseIterable, Identifiable {
 
 /// How the Effort score is displayed (#268). NOOP's Effort is stored 0–100 (StrainScorer.maxStrain = 100);
 /// people coming from WHOOP often think in its 0–21 Day Strain axis, so this purely cosmetic toggle lets
-/// the SAME stored value be shown on either scale. Default is NOOP's own 0–100 — the data never changes.
+/// the SAME stored value be shown on either scale. Default is the WHOOP-style 0–21 axis — the data never changes.
 enum EffortScale: String, CaseIterable, Identifiable {
     /// NOOP's native 0–100 axis (the stored value, one decimal).
     case hundred
@@ -47,14 +47,16 @@ enum UnitPrefs {
     /// Temperature override. Empty string = "match the length/mass system" (the default).
     static let temperatureKey = "units.temperature"
     /// Effort display scale (#268). Stored raw is an `EffortScale` rawValue; an unset/unknown value
-    /// resolves to `.hundred` (NOOP's native axis). Mirrored on Android by NoopPrefs("effort.scale").
+    /// resolves to `.whoop` (the 0–21 Day Strain axis). Mirrored on Android by NoopPrefs("effort.scale").
     static let effortScaleKey = "effort.scale"
 
     /// Display factor for the #268 Effort scale: the stored 0-100 value multiplied by this renders on
     /// the user's chosen axis (1.0 for the native 0-100, 0.21 for the WHOOP-style 0-21). Display-only,
     /// mirrors Android's effortDisplayFactor helper so digest sentences match the charts on both.
     static func currentEffortDisplayFactor() -> Double {
-        let raw = UserDefaults.standard.string(forKey: effortScaleKey) ?? ""
+        guard let raw = UserDefaults.standard.string(forKey: effortScaleKey), !raw.isEmpty else {
+            return 0.21
+        }
         return raw == EffortScale.whoop.rawValue ? 0.21 : 1.0
     }
 
@@ -74,9 +76,10 @@ enum UnitPrefs {
         return system.temperatureMatching
     }
 
-    /// Resolve the stored Effort-scale raw value, defaulting to NOOP's native 0–100 axis.
+    /// Resolve the stored Effort-scale raw value, defaulting to the WHOOP-style 0–21 axis.
     static func resolveEffortScale(_ raw: String) -> EffortScale {
-        EffortScale(rawValue: raw) ?? .hundred
+        if raw.isEmpty { return .whoop }
+        return EffortScale(rawValue: raw) ?? .whoop
     }
 }
 

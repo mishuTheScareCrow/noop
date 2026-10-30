@@ -82,6 +82,14 @@ final class TodayResolverEffortScaleTests: XCTestCase {
         XCTAssertEqual(UnitFormatter.effortScaleMax(.whoop), "21")
     }
 
+    /// Unset / unknown Effort-scale raw values resolve to the WHOOP 0–21 axis (the product default).
+    func testUnsetEffortScaleDefaultsToWhoop() {
+        XCTAssertEqual(UnitPrefs.resolveEffortScale(""), .whoop)
+        XCTAssertEqual(UnitPrefs.resolveEffortScale("nope"), .whoop)
+        XCTAssertEqual(UnitPrefs.resolveEffortScale(EffortScale.whoop.rawValue), .whoop)
+        XCTAssertEqual(UnitPrefs.resolveEffortScale(EffortScale.hundred.rawValue), .hundred)
+    }
+
     /// The displayed value and the scale max are consistent — a value at the scale max fills the gauge.
     func testEffortGaugeFractionConsistentAcrossScales() {
         // A full-effort day (stored 100) is at the top of BOTH scales: 100/100 and 21/21.

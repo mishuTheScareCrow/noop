@@ -29,6 +29,7 @@ enum NavItem: String, CaseIterable, Identifiable, Hashable {
     case notifications = "Notifications"
     case automation = "Automations"
     case smartAlarm = "Smart Alarm"
+    case journal = "Journal"
     case settings = "Settings"
     case support = "Support"
     case testCentre = "Test Centre"
@@ -39,7 +40,7 @@ enum NavItem: String, CaseIterable, Identifiable, Hashable {
     /// it into the String Catalog as an English (US) base entry.
     var titleKey: LocalizedStringKey {
         switch self {
-        case .today: return "Today"
+        case .today: return "Overview"
         case .intelligence: return "Intelligence"
         case .insightsHub: return "What Moves You"
         case .coach: return "Coach"
@@ -51,7 +52,7 @@ enum NavItem: String, CaseIterable, Identifiable, Hashable {
         case .insights: return "Insights"
         case .sleep: return "Sleep"
         case .trends: return "Trends"
-        case .workouts: return "Workouts"
+        case .workouts: return "Strain"
         case .health: return "Health"
         case .stress: return "Stress"
         case .labBook: return "Lab Book"
@@ -69,6 +70,7 @@ enum NavItem: String, CaseIterable, Identifiable, Hashable {
         // Automations) and the evening wind-down reminder, in one place. Previously "Wind-Down" (#730).
         // The case name and rawValue stay `smartAlarm`/"Smart Alarm" as the in-memory nav identifier only.
         case .smartAlarm: return "Alarms"
+        case .journal: return "Journal"
         case .settings: return "Settings"
         case .support: return "Support"
         case .testCentre: return "Test Centre"
@@ -83,7 +85,7 @@ enum NavItem: String, CaseIterable, Identifiable, Hashable {
     /// a string edit must be mirrored by hand, or search stops finding that row).
     var localizedTitle: String {
         switch self {
-        case .today: return String(localized: "Today")
+        case .today: return String(localized: "Overview")
         case .intelligence: return String(localized: "Intelligence")
         case .insightsHub: return String(localized: "What Moves You")
         case .coach: return String(localized: "Coach")
@@ -95,7 +97,8 @@ enum NavItem: String, CaseIterable, Identifiable, Hashable {
         case .insights: return String(localized: "Insights")
         case .sleep: return String(localized: "Sleep")
         case .trends: return String(localized: "Trends")
-        case .workouts: return String(localized: "Workouts")
+        // Strain when WHOOP-familiar names are on (the default); Effort otherwise.
+        case .workouts: return ScoreNames.effort()
         case .health: return String(localized: "Health")
         case .stress: return String(localized: "Stress")
         case .labBook: return String(localized: "Lab Book")
@@ -111,6 +114,7 @@ enum NavItem: String, CaseIterable, Identifiable, Hashable {
         case .automation: return String(localized: "Automations")
         // Mirrors the `titleKey` remap above (#766): the row reads "Alarms", not the raw "Smart Alarm".
         case .smartAlarm: return String(localized: "Alarms")
+        case .journal: return String(localized: "Journal")
         case .settings: return String(localized: "Settings")
         case .support: return String(localized: "Support")
         case .testCentre: return String(localized: "Test Centre")
@@ -146,6 +150,7 @@ enum NavItem: String, CaseIterable, Identifiable, Hashable {
         case .notifications: return "bell.badge.fill"
         case .automation: return "wand.and.stars"
         case .smartAlarm: return "alarm.fill"
+        case .journal: return "pencil.and.list.clipboard"
         case .settings: return "gearshape.fill"
         case .support: return "heart.fill"
         case .testCentre: return "stethoscope"
@@ -153,36 +158,33 @@ enum NavItem: String, CaseIterable, Identifiable, Hashable {
     }
 }
 
-/// One collapsible sidebar section (S1, #805): the 28 flat `NavItem` cases are grouped into ~5
-/// labelled sections so the macOS sidebar stops being a 28-item flat wall. The enum cases are NOT
-/// touched (M5 gate): only the layout that consumes them changes. `NavGroup.all` is the single source
-/// of truth for what each section holds, so the M5 routability test can assert every `NavItem` case is
-/// still present across the groups (nothing vanished the way the iPhone Smart-Alarm row did).
+/// One collapsible sidebar section: primary WHOOP-like destinations stay as single-item rows
+/// (Overview / Sleep / Strain / Journal / Settings); everything else lives under More, with
+/// Experimental buried at the bottom. `NavGroup.all` is the single source of truth so the
+/// routability test can assert every `NavItem` case is still present (nothing vanished).
 struct NavGroup: Identifiable {
     let title: LocalizedStringKey
     /// Stable identity for the group's expand/collapse state. (LocalizedStringKey isn't Hashable.)
     let id: String
     let items: [NavItem]
 
-    /// The 5 sidebar sections, in order, mirroring the iOS More-tab grouping idiom (Insights / Body /
-    /// Data & App) plus Today + Sleep as their own top sections. Devices/pairing sits at the TOP of the
-    /// Data & App group so the first thing a new user reaches for stays near the surface. Every one of the
-    /// 28 `NavItem` cases appears exactly once across these groups (asserted by the M5 routability test).
+    /// Consumer-short primary nav plus More / Experimental. Every `NavItem` case appears exactly
+    /// once across these groups (asserted by the M5 routability test).
     static let all: [NavGroup] = [
-        NavGroup(title: "Today", id: "today", items: [.today]),
+        NavGroup(title: "Overview", id: "today", items: [.today]),
         NavGroup(title: "Sleep", id: "sleep", items: [.sleep]),
-        NavGroup(title: "Body", id: "body", items: [
-            .workouts, .live, .health, .stress, .intervals, .breathe,
+        NavGroup(title: "Strain", id: "workouts", items: [.workouts]),
+        NavGroup(title: "Journal", id: "journal", items: [.journal]),
+        NavGroup(title: "Settings", id: "settings", items: [.settings]),
+        NavGroup(title: "More", id: "more", items: [
+            .devices, .live, .health, .stress,
+            .intelligence, .insightsHub, .coach, .insights, .explore, .compare, .trends,
+            .intervals, .breathe,
+            .dataSources, .appleHealth, .backupSync, .cloudSync,
+            .notifications, .automation, .smartAlarm, .support,
         ]),
-        // S6: the overlapping insight surfaces (Intelligence / What Moves You / Insights / Insights Hub)
-        // all collapse under this single Insights group rather than scattering across the flat list.
-        NavGroup(title: "Insights", id: "insights", items: [
-            .intelligence, .insightsHub, .coach, .explore, .compare, .insights,
-            .labBook, .rhythm, .trends,
-        ]),
-        NavGroup(title: "Data & App", id: "data_app", items: [
-            .devices, .dataSources, .appleHealth, .xiaomi, .backupSync, .cloudSync, .fusedRecord,
-            .notifications, .automation, .smartAlarm, .settings, .support, .testCentre,
+        NavGroup(title: "Experimental", id: "experimental", items: [
+            .testCentre, .rhythm, .labBook, .xiaomi, .fusedRecord,
         ]),
     ]
 
@@ -202,6 +204,8 @@ struct RootView: View {
     @EnvironmentObject var router: NavRouter
     /// The liquid Today (default) vs the classic Today, same flag the iOS shell + Settings toggle read.
     @AppStorage("noop.liquidTodayEnabled") private var liquidTodayEnabled = true
+    /// Observed so the Strain/Effort sidebar label flips with the WHOOP-familiar names toggle.
+    @AppStorage(ScoreNames.familiarKey) private var whoopFamiliarNames = true
     @State private var selection: NavItem? = .today
     /// Which sidebar groups are expanded (S1, #805). Default = the group owning the launch selection
     /// (`.today`). The single-item Today/Sleep sections always read expanded so their one row shows; the
@@ -232,10 +236,8 @@ struct RootView: View {
                 // `List(.sidebar)` doesn't inset its scroll content for a top safe-area inset, so the
                 // (transparent) lockup floated over the scrolling rows and overlapped "Intelligence".
                 brand
-                // S1 (#805): collapsible sections instead of 28 flat rows. Each multi-item group is a
-                // DisclosureGroup bound to `expandedGroups`; single-item groups (Today / Sleep) render
-                // their one row directly so there's nothing to expand into. The `NavItem` enum is
-                // unchanged (M5 gate): only this layout that consumes it changed.
+                // Collapsible More / Experimental sections; primary destinations (Overview / Sleep /
+                // Strain / Journal / Settings) are single-item groups that render as bare rows.
                 List(selection: $selection) {
                     // One pass over NavGroup.all in data order (never split singles from multis into
                     // separate loops: ordering must survive future group additions). While a search is
@@ -382,8 +384,10 @@ struct RootView: View {
     }
 
     /// One selectable destination row (same Label styling the flat list used), tagged for selection.
+    /// Reads `whoopFamiliarNames` so Strain/Effort flips with the Settings toggle without a relaunch.
     private func sidebarRow(_ item: NavItem) -> some View {
-        Label(item.titleKey, systemImage: item.icon)
+        let _ = whoopFamiliarNames
+        return Label(item.localizedTitle, systemImage: item.icon)
             .font(StrandFont.rounded(13, weight: .medium))
             .tag(item)
     }
@@ -444,6 +448,7 @@ struct RootView: View {
         case .notifications: NotificationSettingsView()
         case .automation: AutomationsView()
         case .smartAlarm: SmartAlarmView()
+        case .journal: journalDetail
         case .settings: settingsDetail
         case .support: SupportView()
         case .testCentre: TestCentreView()
@@ -463,6 +468,14 @@ struct RootView: View {
         }
         #else
         TodayView()
+        #endif
+    }
+
+    @ViewBuilder private var journalDetail: some View {
+        #if os(macOS)
+        NavigationStack { InsightsView() }
+        #else
+        InsightsView()
         #endif
     }
 

@@ -128,18 +128,12 @@ struct LiquidSky: View {
     }
 }
 
-/// A subtle full-bleed time-of-day sky for any `ScreenScaffold.topBackground`, so the liquid
-/// atmosphere carries across EVERY tab. Same live sky as Today at a modest header height, so the
-/// charts/cards below sit on the dark canvas — the redesign's "the options change, not the page"
-/// feel. Non-interactive + accessibility-hidden (pure decoration).
-func liquidScaffoldSky(height: CGFloat = 240) -> AnyView {
-    AnyView(
-        LiquidSkyStatic(hour: nil)
-            .frame(maxWidth: .infinity)
-            .frame(height: height, alignment: .top)
-            .allowsHitTesting(false)
-            .accessibilityHidden(true)
-    )
+/// Screen backdrop for `ScreenScaffold.topBackground`. WHOOP's app is a flat cool-dark canvas
+/// (`surfaceBase`) with no scenic sky, so this returns nil and every tab sits on that canvas.
+/// The `height` argument stays so existing call sites compile unchanged.
+func liquidScaffoldSky(height: CGFloat = 240) -> AnyView? {
+    _ = height
+    return nil
 }
 
 /// A STATIC time-of-day sky, rendered ONCE (no TimelineView → CoreAnimation caches it as a stable layer,

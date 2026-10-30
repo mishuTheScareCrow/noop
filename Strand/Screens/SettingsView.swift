@@ -63,8 +63,9 @@ struct SettingsView: View {
     @AppStorage(UnitPrefs.systemKey) private var unitSystemRaw = UnitSystem.metric.rawValue
     @AppStorage(UnitPrefs.temperatureKey) private var temperatureRaw = ""
     // Effort display scale (#268). Display-only — Effort stays stored 0–100, this only chooses whether
-    // it's shown on NOOP's 0–100 axis or WHOOP's 0–21 Day Strain axis.
-    @AppStorage(UnitPrefs.effortScaleKey) private var effortScaleRaw = EffortScale.hundred.rawValue
+    // it's shown on WHOOP's 0–21 Day Strain axis (default) or NOOP's 0–100 axis.
+    @AppStorage(UnitPrefs.effortScaleKey) private var effortScaleRaw = EffortScale.whoop.rawValue
+    @AppStorage(ScoreNames.familiarKey) private var whoopFamiliarNames = true
     // Live-HR Live Activity (Lock Screen + Dynamic Island), iOS only (#336). Default on.
     @AppStorage(UnitPrefs.liveActivityKey) private var liveActivityEnabled = true
     // Alternate app icon (iOS only) — false = Titanium (primary AppIcon), true = Blue Titanium
@@ -622,10 +623,7 @@ struct SettingsView: View {
                 }
                 rowDivider
                 FormRow(label: "WHOOP-familiar names") {
-                    Toggle("Recovery / Strain / Sleep", isOn: Binding(
-                        get: { UserDefaults.standard.bool(forKey: ScoreNames.familiarKey) },
-                        set: { UserDefaults.standard.set($0, forKey: ScoreNames.familiarKey) }
-                    ))
+                    Toggle("Recovery / Strain / Sleep", isOn: $whoopFamiliarNames)
                     .labelsHidden()
                     .accessibilityLabel("WHOOP-familiar score names")
                 }
@@ -1061,21 +1059,33 @@ struct SettingsView: View {
     /// Opt-in liquid Today redesign (default ON in this build). Off falls back to the
     /// classic dashboard immediately, no rebuild. Same data either way.
     @AppStorage("noop.liquidTodayEnabled") private var liquidTodayEnabled = true
+    /// Liquid score vessels in the Today hero (default OFF — open Recovery/Strain/Sleep rings).
+    @AppStorage("noop.liquidHeroVessels") private var liquidHeroVessels = false
     private var liquidTodayCard: some View {
         SettingsSection(
             icon: "drop.fill",
             title: "Experimental · Liquid Today",
-            blurb: "A redesigned Today screen in the new liquid language: the scores as living liquid, a time-of-day sky, and a calmer layout. Same numbers, new look."
+            blurb: "A redesigned Today screen: Recovery / Strain / Sleep as open rings over a time-of-day sky. Same numbers, calmer layout. Turn it off any time to return to the classic dashboard."
         ) {
             VStack(alignment: .leading, spacing: NoopMetrics.rowSpacing) {
                 Toggle(isOn: $liquidTodayEnabled) {
-                    Text("Liquid Today (prototype)")
+                    Text("Liquid Today")
                         .font(StrandFont.subhead)
                         .foregroundStyle(StrandPalette.textPrimary)
                 }
                 .toggleStyle(.switch)
                 .tint(StrandPalette.accent)
-                Text("Replaces the Today tab with the prototype redesign. Turn it off any time to return to the classic dashboard. Reads the same live data from your strap.")
+                if liquidTodayEnabled {
+                    Toggle(isOn: $liquidHeroVessels) {
+                        Text("Liquid score vessels")
+                            .font(StrandFont.subhead)
+                            .foregroundStyle(StrandPalette.textPrimary)
+                    }
+                    .toggleStyle(.switch)
+                    .tint(StrandPalette.accent)
+                    .accessibilityLabel("Liquid score vessels")
+                }
+                Text("Replaces the Today tab with the sky dashboard. Rings are the default hero; liquid vessels are one switch away. Reads the same live data from your strap.")
                     .font(StrandFont.caption)
                     .foregroundStyle(StrandPalette.textTertiary)
                     .fixedSize(horizontal: false, vertical: true)

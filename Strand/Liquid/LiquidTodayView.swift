@@ -1,15 +1,11 @@
 //  LiquidTodayView.swift
 //  NOOP · Liquid design language — the Today screen, rebuilt in the liquid finish.
 //
-//  This is the FULL Today, re-created faithfully from the locked mockup
-//  (scratchpad/liquid-metal-home.html): sky title + record/add/battery controls,
-//  the three scores as liquid vessels with source pills, the live heart-rate
-//  thread, the five "your cards" as liquid chips, a greeting + readiness pills,
-//  Synthesis, Recovery Vitals, a Key Metrics grid (incl. steps), Last Workouts
-//  and Data Sources. Every value binds to the SAME real data the classic
-//  TodayView reads (accessors verified against TodayView.swift), and every tap
-//  routes to the same public destination. The sky is a fixed, full-bleed
-//  background (edge-to-edge under the status bar, does not scroll).
+//  Home matches the current WHOOP app: a flat cool-dark canvas, a ‹ TODAY ›
+//  stepper between the profile avatar and the strap battery, and three equal
+//  closed dials in Sleep · Recovery · Strain order. Every value still binds to
+//  the same data the classic TodayView reads, and every tap routes to the same
+//  destination.
 
 import SwiftUI
 import StrandDesign
@@ -20,10 +16,12 @@ struct LiquidTodayView: View {
     @EnvironmentObject var repo: Repository
     @EnvironmentObject var router: NavRouter
     @EnvironmentObject var profile: ProfileStore
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     /// Shared with the real Today's card-customise editor so the two stay in sync.
     @AppStorage(DashboardCardPrefs.selectionKey) private var dashboardCardsRaw = ""
+    /// Liquid vessels vs Recovery/Strain/Sleep rings in the hero (default: rings).
+    @AppStorage("noop.liquidHeroVessels") private var liquidHeroVessels = false
+    @AppStorage(ScoreNames.familiarKey) private var whoopFamiliarNames = true
 
     // async-loaded via the confirmed Repository accessors
     @State private var restScore: Double?          // sleep_performance, day-keyed
@@ -72,12 +70,8 @@ struct LiquidTodayView: View {
     @State private var pullHaptic = 0
     private let pullThreshold: CGFloat = 80
 
-    /// Mock Vitality purple (#9b7bff) has no exact StrandPalette token in this theme.
-    private let liquidPurple = Color(.sRGB, red: 0x9b / 255, green: 0x7b / 255, blue: 0xff / 255, opacity: 1)
-    /// The liquid heart pink (matches LiquidThread's default + the mockup #ff6b81).
+    /// The heart-rate trace colour.
     private let liquidHeart = Color(.sRGB, red: 1, green: 107 / 255, blue: 129 / 255, opacity: 1)
-    /// Hero card fill: a translucent near-black so it floats over the sky (mock rgba(13,14,20,.78)).
-    private let heroFill = Color(.sRGB, red: 13 / 255, green: 14 / 255, blue: 20 / 255, opacity: 0.80)
 
     // MARK: - Day navigation (ported from classic Today: swipe + calendar, day-keyed reads)
 
@@ -192,17 +186,17 @@ struct LiquidTodayView: View {
                     StrainCoachCard(effort: displayDay?.strain,
                                     recovery: displayDay?.recovery,
                                     liveBpm: hrValues.last.map { Int($0.rounded()) })
-                    heartRateSection
                     yourCardsSection
-                    synthesisSection
+                    heartRateSection
                     recoveryVitalsSection
-                    keyMetricsSection
                     lastWorkoutsSection
+                    keyMetricsSection
+                    synthesisSection
                     dataSourcesSection
                     Color.clear.frame(height: 90) // floating tab-bar clearance
                 }
                 .padding(.horizontal, 16)
-                .padding(.top, 30) // sit the title lower into the sky, not jammed under the status bar
+                .padding(.top, 8)
             }
             #if os(macOS)
             // Keep the phone-shaped column readable + centred on the wide mac detail pane. The sky is a
@@ -216,22 +210,7 @@ struct LiquidTodayView: View {
         // The sky is a FIXED full-bleed backdrop drawn behind the scroll content, edge-to-edge under the
         // status bar. A ScrollView background does not scroll with the content, so pulling down never
         // moves the sky (the exact behaviour the scaffold uses on the classic Today).
-        .background(alignment: .top) {
-            ZStack(alignment: .top) {
-                StrandPalette.surfaceBase
-                // Reduce-motion (and low-power) users get the same sky posed still — no twinkle/breath.
-                // Also static until the first data load settles, so launch isn't fighting a live sky too.
-                Group {
-                    if reduceMotion || !dataLoaded { LiquidSkyStatic(hour: liveHour) }
-                    else { LiquidSky(hour: liveHour) }
-                }
-                .frame(maxWidth: .infinity)
-                .frame(height: 340, alignment: .top)
-                .allowsHitTesting(false)
-                .accessibilityHidden(true)
-            }
-            .ignoresSafeArea()
-        }
+        .background(StrandPalette.surfaceBase.ignoresSafeArea())
         // Swipe left/right to change DAYS (WHOOP-style). Tab-swipe is disabled on Today in RootTabView so
         // this owns the horizontal gesture here.
         .simultaneousGesture(daySwipeGesture)
@@ -320,99 +299,103 @@ struct LiquidTodayView: View {
 
     // MARK: - Scene (sky title + controls + hero)
 
+    /// WHOOP home chrome: avatar on the left, a centred ‹ TODAY › day stepper, strap battery on the right.
+    /// The date word stays visually centred even though the two side controls are different widths.
     private var scene: some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: .top) {
-                Button { showDayPicker = true } label: {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(dayTitle)
-                            .font(StrandFont.rounded(28))
-                            .foregroundStyle(.white)
-                            .shadow(color: .black.opacity(0.4), radius: 10, y: 1)
-                        Text(dateLine)
-                            .font(StrandFont.caption)
-                            .foregroundStyle(.white.opacity(0.78))
-                            .shadow(color: .black.opacity(0.35), radius: 8, y: 1)
-                    }
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("\(dayTitle). Tap to pick a day, swipe to change day.")
-                .popover(isPresented: $showDayPicker) {
-                    DatePicker("", selection: dayPickerBinding, in: ...Repository.logicalDay(Date()),
-                               displayedComponents: [.date])
-                        .datePickerStyle(.graphical)
-                        .labelsHidden()
-                        .padding(12)
-                        .frame(minWidth: 320, minHeight: 360)
-                        .liquidPopoverAdaptation()
-                }
-                Spacer(minLength: 8)
-                HStack(spacing: 8) {
-                    // Support / donate — a tap opens the (optional) support sheet. NOOP is free forever.
-                    Button { showSupport = true } label: {
-                        Image(systemName: "heart.fill")
-                            .font(.system(size: 19, weight: .semibold))
-                            .foregroundStyle(StrandPalette.chargeColor)
-                            .frame(width: 34, height: 34)
-                            .shadow(color: .black.opacity(0.3), radius: 6, y: 1)
-                    }
-                    .buttonStyle(LiquidPressStyle())
-                    .accessibilityLabel("Support NOOP. It's free; donations are optional and help development.")
-                    // Profile pic (the one set in Settings) → opens Settings, matching the classic Today.
-                    Button { showSettings = true } label: {
-                        ProfileAvatarView(imageData: profile.avatarImageData, size: 34)
-                            .frame(width: 34, height: 34)
-                    }
-                    .buttonStyle(LiquidPressStyle())
-                    .accessibilityLabel("Profile and settings")
-                    LiquidAddButton()
-                    LiquidBatteryButton()
-                }
-            }
-            // Subtle NOOP wordmark in the sky between header and hero. Perfectly centred (a letter row has
-            // no trailing tracking gap the way `Text(...).tracking()` does), with a tap easter egg.
-            LiquidWordmark()
-                .padding(.top, 30)
-            heroCard.padding(.top, 22)
+            whoopTopBar
+            heroCard.padding(.top, 10)
             if liveSessionsBeta {
-                liveSessionStartRow.padding(.top, 10)
+                liveSessionStartRow.padding(.top, 14)
             }
         }
     }
 
-    /// One-tap Live Session start (silent guardian, beta) — sits directly under the hero scores, the
-    /// Charge its band is gated on. Same translucent chrome as the hero card so it reads as part of the
-    /// sky scene, quiet by design.
+    private var whoopTopBar: some View {
+        ZStack {
+            HStack(spacing: 0) {
+                Button { showSettings = true } label: {
+                    ProfileAvatarView(imageData: profile.avatarImageData, size: 32)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Profile and settings")
+                Spacer(minLength: 0)
+                LiquidBatteryButton()
+            }
+            dayStepper
+        }
+        .frame(height: 44)
+    }
+
+    private var dayStepper: some View {
+        HStack(spacing: 12) {
+            dayChevron("chevron.left", enabled: selectedDayOffset < earliestDayOffset) { stepDay(1) }
+            Button { showDayPicker = true } label: {
+                Text(dayTitle.uppercased())
+                    .font(.system(size: 15, weight: .heavy))
+                    .tracking(1.4)
+                    .foregroundStyle(StrandPalette.textPrimary)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("\(dayTitle). Tap to pick a day, swipe to change day.")
+            .popover(isPresented: $showDayPicker) {
+                DatePicker("", selection: dayPickerBinding, in: ...Repository.logicalDay(Date()),
+                           displayedComponents: [.date])
+                    .datePickerStyle(.graphical)
+                    .labelsHidden()
+                    .padding(12)
+                    .frame(minWidth: 320, minHeight: 360)
+                    .liquidPopoverAdaptation()
+            }
+            dayChevron("chevron.right", enabled: selectedDayOffset > 0) { stepDay(-1) }
+        }
+    }
+
+    /// Left chevron steps to an older day (higher offset); right chevron steps back toward today.
+    private func stepDay(_ delta: Int) {
+        let next = Self.clampedDayOffset(current: selectedDayOffset, delta: delta,
+                                         maxOffset: earliestDayOffset)
+        guard next != selectedDayOffset else { return }
+        withAnimation(StrandMotion.interactive) { selectedDayOffset = next }
+    }
+
+    private func dayChevron(_ systemName: String, enabled: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: systemName)
+                .font(.system(size: 12, weight: .bold))
+                .foregroundStyle(enabled ? StrandPalette.textPrimary : StrandPalette.textTertiary.opacity(0.4))
+                .frame(width: 28, height: 32)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(!enabled)
+        .accessibilityLabel(systemName == "chevron.left" ? "Previous day" : "Next day")
+    }
+
+    /// One-tap Live Session start (silent guardian, beta) — a raised row under the dials.
     private var liveSessionStartRow: some View {
         Button { showLiveSession = true } label: {
             HStack(spacing: 10) {
                 Image(systemName: "shield.lefthalf.filled")
                     .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(StrandPalette.metricCyan)
-                // The session-start row shares the hero card's pinned-dark `heroFill`, so its text/chevron
-                // use the on-dark tokens — textPrimary/Secondary/Tertiary flip to dark ink in Light mode and
-                // went dark-on-near-black here too (#1013).
+                    .foregroundStyle(StrandPalette.textSecondary)
                 Text("Start session")
                     .font(StrandFont.subhead)
-                    .foregroundStyle(StrandPalette.onDarkPrimary)
+                    .foregroundStyle(StrandPalette.textPrimary)
                 Text("BETA")
                     .font(StrandFont.overlineScaled(8.5)).tracking(1.2)
-                    .foregroundStyle(StrandPalette.onDarkSecondary)
+                    .foregroundStyle(StrandPalette.textTertiary)
                     .padding(.horizontal, 8).padding(.vertical, 2.5)
-                    .background(Capsule().fill(.white.opacity(0.05))
-                        .overlay(Capsule().strokeBorder(.white.opacity(0.18), lineWidth: 1)))
+                    .background(Capsule().fill(StrandPalette.surfaceInset))
                 Spacer(minLength: 8)
                 Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(StrandPalette.onDarkTertiary)
+                    .foregroundStyle(StrandPalette.textTertiary)
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 11)
             .background(
                 RoundedRectangle(cornerRadius: 18, style: .continuous)
-                    .fill(heroFill)
-                    .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous)
-                        .strokeBorder(.white.opacity(0.11), lineWidth: 1))
+                    .fill(StrandPalette.surfaceRaised)
             )
         }
         .buttonStyle(LiquidPressStyle())
@@ -420,30 +403,114 @@ struct LiquidTodayView: View {
     }
 
     private var heroCard: some View {
-        HStack(alignment: .top, spacing: 4) {
-            HeroScoreCell(label: "Charge", score: displayDay?.recovery, tint: StrandPalette.chargeColor,
-                          pill: "WHOOP", animated: dataLoaded, onGuide: { guideSection = .charge })
-            HeroScoreCell(label: "Effort", score: displayDay?.strain, tint: StrandPalette.effortColor,
-                          pill: nil, animated: dataLoaded, onGuide: { guideSection = .effort })
-            HeroScoreCell(label: "Rest", score: restScore, tint: StrandPalette.restColor,
-                          pill: "WHOOP", animated: dataLoaded, onGuide: { guideSection = .rest })
+        Group {
+            if liquidHeroVessels {
+                heroVessels
+            } else {
+                heroRings
+            }
         }
-        .padding(.vertical, 16)
-        .padding(.horizontal, 12)
-        .background(
-            RoundedRectangle(cornerRadius: 26, style: .continuous)
-                .fill(heroFill)
-                .overlay(RoundedRectangle(cornerRadius: 26, style: .continuous)
-                    .strokeBorder(.white.opacity(0.11), lineWidth: 1))
-                .shadow(color: .black.opacity(0.6), radius: 30, y: 16)
-        )
+        .padding(.top, 6)
+        .padding(.bottom, 2)
+    }
+
+    /// Legacy liquid vessels — one Settings switch away from the default rings.
+    private var heroVessels: some View {
+        let _ = whoopFamiliarNames
+        return HStack(alignment: .top, spacing: 4) {
+            HeroScoreCell(label: ScoreNames.rest(), score: restScore, tint: StrandPalette.restColor,
+                          pill: nil, animated: dataLoaded, onGuide: { guideSection = .rest })
+            HeroScoreCell(label: ScoreNames.charge(), score: displayDay?.recovery, tint: StrandPalette.chargeColor,
+                          pill: nil, animated: dataLoaded, onGuide: { guideSection = .charge })
+            HeroScoreCell(label: ScoreNames.effort(), score: displayDay?.strain, tint: StrandPalette.effortColor,
+                          pill: nil, animated: dataLoaded, onGuide: { guideSection = .effort })
+        }
+    }
+
+    /// Three equal closed dials, Sleep · Recovery · Strain, sitting on the canvas. Thick rounded
+    /// stroke, a faint track, a bold white number, and an uppercase label with a chevron under each.
+    private var heroRings: some View {
+        let _ = whoopFamiliarNames
+        #if os(macOS)
+        let diameter: CGFloat = 112
+        #else
+        let diameter: CGFloat = 96
+        #endif
+        let stroke = diameter * 0.11
+        let strainStored = displayDay?.strain
+        let strainShown = strainStored.map { UnitFormatter.effortValue($0, scale: effortScale) }
+        let strainMax = effortScale == .whoop ? 21.0 : 100.0
+        return HStack(alignment: .top, spacing: 4) {
+            heroRingColumn(label: ScoreNames.rest(), destination: SleepView()) {
+                if let score = restScore {
+                    GlowRing(fraction: min(max(score / 100, 0), 1), value: score,
+                             format: { "\(Int($0.rounded()))" },
+                             color: StrandPalette.restColor, diameter: diameter, lineWidth: stroke)
+                } else {
+                    heroEmptyRing(diameter: diameter, stroke: stroke)
+                }
+            }
+            heroRingColumn(label: ScoreNames.charge(), destination: HealthView()) {
+                if let score = displayDay?.recovery {
+                    GlowRing(fraction: min(max(score / 100, 0), 1), value: score,
+                             format: { "\(Int($0.rounded()))" },
+                             color: StrandPalette.recoveryColor(score),
+                             diameter: diameter, lineWidth: stroke)
+                } else {
+                    heroEmptyRing(diameter: diameter, stroke: stroke)
+                }
+            }
+            heroRingColumn(label: ScoreNames.effort(), destination: WorkoutsView()) {
+                if let shown = strainShown {
+                    GlowRing(fraction: min(max(shown / strainMax, 0), 1), value: shown,
+                             format: { String(format: "%.1f", $0) },
+                             color: StrandPalette.effortColor, diameter: diameter, lineWidth: stroke)
+                } else {
+                    heroEmptyRing(diameter: diameter, stroke: stroke)
+                }
+            }
+        }
+    }
+
+    private func heroRingColumn<Ring: View, Dest: View>(
+        label: String, destination: Dest, @ViewBuilder ring: () -> Ring
+    ) -> some View {
+        NavigationLink { destination } label: {
+            VStack(spacing: 8) {
+                ring()
+                HStack(spacing: 2) {
+                    Text(label.uppercased())
+                        .font(.system(size: 11, weight: .bold))
+                        .tracking(0.8)
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 9, weight: .bold))
+                }
+                .foregroundStyle(StrandPalette.textPrimary)
+            }
+            .frame(maxWidth: .infinity)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(Text("\(label). Opens details."))
+    }
+
+    private func heroEmptyRing(diameter: CGFloat, stroke: CGFloat) -> some View {
+        ZStack {
+            Circle()
+                .stroke(StrandPalette.textPrimary.opacity(0.12),
+                        style: StrokeStyle(lineWidth: stroke, lineCap: .round))
+            Text("–")
+                .font(StrandFont.rounded(diameter * 0.28))
+                .foregroundStyle(StrandPalette.textPrimary)
+        }
+        .frame(width: diameter, height: diameter)
     }
 
     // MARK: - Heart rate
 
     private var heartRateSection: some View {
         VStack(spacing: 8) {
-            sectionHead("HEART RATE", trailing: "Live")
+            sectionHead("Heart rate", trailing: "Live")
             // #979: the whole-day HR trend (Deep Timeline) still exists but was buried behind Metrics →
             // Show all → Deep Timeline. Make the live HR card a one-tap route into it, with a visible
             // "Full day" affordance so it's discoverable again. (This comment used to claim the Deep
@@ -473,25 +540,35 @@ struct LiquidTodayView: View {
     // MARK: - Your cards
 
     private var yourCardsSection: some View {
-        VStack(spacing: 8) {
-            HStack {
-                Text("YOUR CARDS").font(StrandFont.overline).tracking(1.6)
-                    .foregroundStyle(StrandPalette.textTertiary)
+        let cards = DashboardCardPrefs.decodeEnabled(dashboardCardsRaw)
+        return VStack(spacing: 10) {
+            HStack(alignment: .firstTextBaseline) {
+                Text("My Dashboard")
+                    .font(StrandFont.title2)
+                    .foregroundStyle(StrandPalette.textPrimary)
                 Spacer()
                 Button { showCustomise = true } label: {
-                    Text("CUSTOMISE").font(StrandFont.overlineScaled(11)).tracking(1.0)
+                    Text("CUSTOMIZE")
+                        .font(.system(size: 12, weight: .bold))
+                        .tracking(0.6)
                         .foregroundStyle(StrandPalette.accent)
                 }
                 .buttonStyle(.plain)
             }
             .padding(.horizontal, 2)
-            .padding(.top, 4)
+            .padding(.top, 8)
 
-            // Data-driven off the SAME @AppStorage the CUSTOMISE editor writes, so add / remove /
-            // reorder in Customise reflects on the home screen live.
-            ForEach(DashboardCardPrefs.decodeEnabled(dashboardCardsRaw)) { card in
-                liquidCard(for: card)
+            // One continuous list card: thin icon, uppercase label, big white value. Hairline between rows.
+            VStack(spacing: 0) {
+                ForEach(Array(cards.enumerated()), id: \.element.id) { index, card in
+                    liquidCard(for: card, showsDivider: index < cards.count - 1)
+                }
             }
+            .background(
+                RoundedRectangle(cornerRadius: 18, style: .continuous)
+                    .fill(StrandPalette.surfaceRaised)
+            )
+            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
         }
     }
 
@@ -499,52 +576,42 @@ struct LiquidTodayView: View {
     /// Wired cards show real values; the rest render "–" for now (they still appear, so add/remove/
     /// reorder is reflected). stress → Stress screen, sleep → Sleep, everything else → Health.
     @ViewBuilder
-    private func liquidCard(for card: DashboardCard) -> some View {
+    private func liquidCard(for card: DashboardCard, showsDivider: Bool) -> some View {
         switch card {
         case .stress:
-            cardLink(dest: StressView(), title: card.title, sub: card.subtitle,
-                     value: stressText, tint: StrandPalette.accent, frac: fracOver(stress, 3))
+            cardLink(dest: StressView(), card: card, value: stressText, showsDivider: showsDivider)
         case .fitnessAge:
-            cardLink(dest: metricDetail("fitness_age"), title: card.title, sub: card.subtitle,
-                     value: unitText(fitnessAge, card.unit), tint: StrandPalette.chargeColor, frac: 0.5)
+            cardLink(dest: metricDetail("fitness_age"), card: card,
+                     value: unitText(fitnessAge, card.unit), showsDivider: showsDivider)
         case .vitality:
-            cardLink(dest: metricDetail("vitality"), title: card.title, sub: card.subtitle,
-                     value: intText(vitality), tint: liquidPurple, frac: frac(vitality))
+            cardLink(dest: metricDetail("vitality"), card: card,
+                     value: intText(vitality), showsDivider: showsDivider)
         case .hrv:
-            cardLink(dest: metricDetail("hrv"), title: card.title, sub: card.subtitle,
-                     value: unitText(displayDay?.avgHrv, card.unit), tint: StrandPalette.metricCyan,
-                     frac: fracOver(displayDay?.avgHrv, 120))
+            cardLink(dest: metricDetail("hrv"), card: card,
+                     value: unitText(displayDay?.avgHrv, card.unit), showsDivider: showsDivider)
         case .restingHr:
-            cardLink(dest: metricDetail("rhr"), title: card.title, sub: card.subtitle,
+            cardLink(dest: metricDetail("rhr"), card: card,
                      value: unitText(displayDay?.restingHr.map(Double.init), card.unit),
-                     tint: StrandPalette.metricRose, frac: fracOver(displayDay?.restingHr.map(Double.init), 100))
+                     showsDivider: showsDivider)
         case .respiratory:
-            cardLink(dest: metricDetail("resp_rate"), title: card.title, sub: card.subtitle,
+            cardLink(dest: metricDetail("resp_rate"), card: card,
                      value: unitText(displayDay?.respRateBpm, card.unit, decimals: 1),
-                     tint: StrandPalette.accent, frac: fracOver(displayDay?.respRateBpm, 24))
+                     showsDivider: showsDivider)
         case .steps:
-            cardLink(dest: metricDetail("steps_est"), title: card.title, sub: card.subtitle,
-                     value: stepsText, tint: StrandPalette.metricCyan, frac: fracOver(stepCount, 10000))
+            cardLink(dest: metricDetail("steps_est"), card: card,
+                     value: stepsText, showsDivider: showsDivider)
         case .bloodOxygen:
-            // Not wired to a real read yet — render EMPTY (not half-full) so it doesn't imply a reading.
-            cardLink(dest: metricDetail("spo2"), title: card.title, sub: card.subtitle,
-                     value: "–", tint: StrandPalette.metricCyan, frac: nil)
+            cardLink(dest: metricDetail("spo2"), card: card, value: "–", showsDivider: showsDivider)
         case .skinTemp:
-            cardLink(dest: metricDetail("skin_temp"), title: card.title, sub: card.subtitle,
-                     value: "–", tint: StrandPalette.metricAmber, frac: nil)
+            cardLink(dest: metricDetail("skin_temp"), card: card, value: "–", showsDivider: showsDivider)
         case .calories:
-            cardLink(dest: metricDetail("active_kcal"), title: card.title, sub: card.subtitle,
-                     value: "–", tint: StrandPalette.metricAmber, frac: nil)
+            cardLink(dest: metricDetail("active_kcal"), card: card, value: "–", showsDivider: showsDivider)
         case .sleep:
-            cardLink(dest: SleepView(), title: card.title, sub: card.subtitle,
-                     value: sleepText, tint: StrandPalette.restColor, frac: fracOver(displayDay?.totalSleepMin, 480))
+            cardLink(dest: SleepView(), card: card, value: sleepText, showsDivider: showsDivider)
         case .hydration:
-            cardLink(dest: HydrationView(), title: card.title, sub: card.subtitle,
-                     value: "–", tint: StrandPalette.metricCyan, frac: nil)
+            cardLink(dest: HydrationView(), card: card, value: "–", showsDivider: showsDivider)
         case .coupled:
-            // A tap-through to the full Coupled day screen. No value.
-            cardLink(dest: CoupledView(), title: card.title, sub: card.subtitle,
-                     value: "", tint: StrandPalette.chargeColor, frac: 0.6)
+            cardLink(dest: CoupledView(), card: card, value: "", showsDivider: showsDivider)
         }
     }
 
@@ -560,31 +627,45 @@ struct LiquidTodayView: View {
         }
     }
 
-    private func cardLink<Dest: View>(dest: Dest, title: String, sub: String,
-                                      value: String, tint: Color, frac: Double?) -> some View {
+    private func cardLink<Dest: View>(dest: Dest, card: DashboardCard, value: String,
+                                      showsDivider: Bool) -> some View {
         NavigationLink { dest } label: {
             HStack(spacing: 12) {
-                LiquidVessel(value: frac, tint: tint, animated: false).frame(width: 30, height: 30)
+                Image(systemName: card.icon)
+                    .font(.system(size: 15, weight: .regular))
+                    .foregroundStyle(StrandPalette.textPrimary)
+                    .frame(width: 22, alignment: .center)
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(title.uppercased()).font(StrandFont.overlineScaled(11)).tracking(1.0)
+                    Text(card.title.uppercased())
+                        .font(.system(size: 12, weight: .bold))
+                        .tracking(0.6)
                         .foregroundStyle(StrandPalette.textPrimary)
-                    Text(sub).font(StrandFont.caption).foregroundStyle(StrandPalette.textTertiary)
+                    Text(card.subtitle)
+                        .font(StrandFont.caption)
+                        .foregroundStyle(StrandPalette.textTertiary)
+                        .lineLimit(1)
                 }
                 Spacer(minLength: 8)
-                Text(value).font(StrandFont.number(17)).foregroundStyle(StrandPalette.textPrimary)
-                Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold))
+                Text(value)
+                    .font(StrandFont.number(20))
+                    .foregroundStyle(StrandPalette.textPrimary)
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 11, weight: .semibold))
                     .foregroundStyle(StrandPalette.textTertiary)
             }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 11)
-            .background(
-                RoundedRectangle(cornerRadius: 20, style: .continuous)
-                    .fill(StrandPalette.surfaceRaised)
-                    .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous)
-                        .strokeBorder(StrandPalette.hairline, lineWidth: 1))
-            )
+            .padding(.horizontal, 16)
+            .padding(.vertical, 13)
+            .overlay(alignment: .bottom) {
+                if showsDivider {
+                    Rectangle()
+                        .fill(Color.white.opacity(0.06))
+                        .frame(height: 1)
+                        .padding(.leading, 50)
+                }
+            }
+            .contentShape(Rectangle())
         }
-        .buttonStyle(LiquidPressStyle())
+        .buttonStyle(.plain)
     }
 
     // MARK: - Synthesis (greeting + readiness pills + one-liner)
@@ -624,8 +705,9 @@ struct LiquidTodayView: View {
                 card {
                     VStack(alignment: .leading, spacing: 8) {
                         HStack {
-                            Text("SYNTHESIS").font(StrandFont.overline).tracking(1.6)
-                                .foregroundStyle(StrandPalette.textSecondary)
+                            Text("Today")
+                                .font(StrandFont.headline)
+                                .foregroundStyle(StrandPalette.textPrimary)
                             Spacer()
                             Text(synthesisExpanded ? "hide" : "show").font(StrandFont.caption)
                                 .foregroundStyle(StrandPalette.textTertiary)
@@ -655,8 +737,9 @@ struct LiquidTodayView: View {
         return card {
             VStack(alignment: .leading, spacing: 12) {
                 HStack {
-                    Text("RECOVERY VITALS").font(StrandFont.overline).tracking(1.6)
-                        .foregroundStyle(StrandPalette.textSecondary)
+                    Text("Recovery")
+                        .font(StrandFont.title2)
+                        .foregroundStyle(StrandPalette.textPrimary)
                     Spacer()
                     if let line = vitalsProvenanceLine {
                         Text(line).font(StrandFont.caption).foregroundStyle(StrandPalette.textTertiary)
@@ -689,7 +772,7 @@ struct LiquidTodayView: View {
         let hrv = displayDay?.avgHrv ?? vitalsDay?.avgHrv
         let rhr = (displayDay?.restingHr ?? vitalsDay?.restingHr).map(Double.init)
         return VStack(spacing: 8) {
-            sectionHead("KEY METRICS", trailing: "14-day trend")
+            sectionHead("Key metrics", trailing: "14-day trend")
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 8) {
                 ktile("Recovery", intText(displayDay?.recovery), "%", StrandPalette.chargeColor, frac(displayDay?.recovery))
                 ktile("Strain", intText(displayDay?.strain), "%", StrandPalette.effortColor, frac(displayDay?.strain))
@@ -732,7 +815,7 @@ struct LiquidTodayView: View {
 
     private var lastWorkoutsSection: some View {
         VStack(spacing: 8) {
-            sectionHead("LAST WORKOUTS", trailing: "\(workouts.count) total")
+            sectionHead("Activity", trailing: "\(workouts.count) total")
             if let w = workouts.first {
                 NavigationLink { WorkoutsView() } label: { workoutCard(w) }
                     .buttonStyle(LiquidPressStyle())
@@ -770,7 +853,7 @@ struct LiquidTodayView: View {
 
     private var dataSourcesSection: some View {
         VStack(spacing: 8) {
-            sectionHead("DATA SOURCES", trailing: "Provenance")
+            sectionHead("Data sources", trailing: "Provenance")
             NavigationLink { DataSourcesView() } label: {
                 card {
                     VStack(spacing: 12) {
@@ -795,12 +878,12 @@ struct LiquidTodayView: View {
 
     private func sectionHead(_ title: String, trailing: String) -> some View {
         HStack(alignment: .firstTextBaseline) {
-            Text(title).font(StrandFont.overline).tracking(1.6).foregroundStyle(StrandPalette.textTertiary)
+            Text(title).font(StrandFont.title2).foregroundStyle(StrandPalette.textPrimary)
             Spacer()
             Text(trailing).font(StrandFont.caption).foregroundStyle(StrandPalette.textTertiary)
         }
         .padding(.horizontal, 2)
-        .padding(.top, 4)
+        .padding(.top, 8)
     }
 
     private func card<V: View>(@ViewBuilder _ content: () -> V) -> some View {
@@ -808,10 +891,8 @@ struct LiquidTodayView: View {
             .padding(16)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(
-                RoundedRectangle(cornerRadius: 22, style: .continuous)
+                RoundedRectangle(cornerRadius: 18, style: .continuous)
                     .fill(StrandPalette.surfaceRaised)
-                    .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous)
-                        .strokeBorder(StrandPalette.hairline, lineWidth: 1))
             )
     }
 
@@ -912,11 +993,6 @@ struct LiquidTodayView: View {
 
     private var stepCount: Double? { displayDay?.steps.map(Double.init) ?? stepsEst }
 
-    private var liveHour: Double {
-        let c = Calendar.current.dateComponents([.hour, .minute], from: Date())
-        return Double(c.hour ?? 0) + Double(c.minute ?? 0) / 60
-    }
-
     // MARK: - Formatting
 
     private func frac(_ v: Double?) -> Double? { v.map { max(0, min(1, $0 / 100)) } }
@@ -943,9 +1019,9 @@ struct LiquidTodayView: View {
         return f.string(from: NSNumber(value: Int(s))) ?? "\(Int(s))"
     }
 
-    // The user's Effort display scale (#268), 0–100 by default or the WHOOP 0–21 axis if chosen — the SAME
+    // The user's Effort display scale (#268), 0–21 by default or the native 0–100 axis if chosen — the SAME
     // preference the Workouts screen + Trends read, so a workout's Effort number is identical everywhere.
-    @AppStorage(UnitPrefs.effortScaleKey) private var effortScaleRaw = EffortScale.hundred.rawValue
+    @AppStorage(UnitPrefs.effortScaleKey) private var effortScaleRaw = EffortScale.whoop.rawValue
     private var effortScale: EffortScale { UnitPrefs.resolveEffortScale(effortScaleRaw) }
 
     private func effortText(_ s: Double?) -> String {
@@ -962,14 +1038,6 @@ struct LiquidTodayView: View {
         if let dm = w.distanceM, dm > 0 { parts.append(String(format: "%.1f km", dm / 1000)) }
         if let k = w.energyKcal { parts.append("\(Int(k.rounded())) kcal") }
         return parts.joined(separator: " · ")
-    }
-
-    private var dateLine: String {
-        // #1013: localize the sub-header date. The old en_US_POSIX "EEEE, d MMMM" formatter forced English
-        // weekday + month names regardless of the UI language. A locale-aware field template localizes both
-        // the names AND the field order (e.g. fr "mercredi 4 juillet") in the user's locale.
-        return selectedLogicalDay.formatted(
-            .dateTime.weekday(.wide).day().month(.wide).locale(Locale.autoupdatingCurrent))
     }
 
     /// Provenance caption for the recovery-vitals card, keyed on the row a vital actually came from — NOT a

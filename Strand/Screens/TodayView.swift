@@ -202,7 +202,8 @@ struct TodayView: View {
     // cards already sit on an opaque canvas, so readability is unchanged either way.
     @AppStorage(SceneBackgroundPrefs.enabledKey) private var showDayCycleBackground = true
     // Effort display scale (#268), drives the Effort tile's value + caption. Display-only.
-    @AppStorage(UnitPrefs.effortScaleKey) private var effortScaleRaw = EffortScale.hundred.rawValue
+    @AppStorage(UnitPrefs.effortScaleKey) private var effortScaleRaw = EffortScale.whoop.rawValue
+    @AppStorage(ScoreNames.familiarKey) private var whoopFamiliarNames = true
     private var effortScale: EffortScale { UnitPrefs.resolveEffortScale(effortScaleRaw) }
 
     // Editable Key-Metrics layout (#251), an ordered list of the enabled tiles, persisted display-only.
@@ -1246,39 +1247,11 @@ struct TodayView: View {
                         .transition(.opacity.combined(with: .scale(scale: 0.97)))
                     }
                 }
-                // Design Reset: the "New here?" first-run card is off the dashboard for the clean WHOOP
-                // look. The scoring guide stays reachable from the i on each score and in Settings.
-                // The hero rings sit over a WHISPER of time-of-day atmosphere (dawn/day/dusk/night), the
-                // backdrop is confined to the ring region via `.background`, so it lifts the identity rings
-                // without tinting the rest of the dashboard. The day-cycle scene wash caps at ~0.42 opacity
-                // and fades top-down with a bottom dark scrim, no glow, so the white ring numbers + labels
-                // stay crisp and high-contrast.
-                #if os(iOS)
-                // Pull the rings up under the compact top bar, the full section gap left too much air
-                // above them now the big "Today's Synthesis" header is gone. The hero now sits over the
-                // day-cycle SCENE wash (picked by the local hour), which fades top-down behind the rings;
-                // the scene IS the atmosphere here, replacing the procedural time-of-day backdrop. It caps
-                // at ~0.42 opacity with a bottom dark scrim so the white ring numbers + labels stay crisp.
+                // The three dials sit directly on the canvas, the same way WHOOP's home does.
                 heroSection
                     .padding(.vertical, NoopMetrics.space4)
                     .frame(maxWidth: .infinity)
-                    // The dark hero CARD floats over the vivid day-scene so the rings + white numbers stay
-                    // crisp, the card does the contrast work, not a muted scene (2026-06-23).
-                    .background(
-                        RoundedRectangle(cornerRadius: NoopMetrics.cardRadius, style: .continuous)
-                            .fill(StrandPalette.surfaceBase.opacity(0.72))
-                    )
                     .staggeredAppear(index: 0)
-                #else
-                heroSection
-                    .padding(.vertical, NoopMetrics.space4)
-                    .frame(maxWidth: .infinity)
-                    .background(
-                        RoundedRectangle(cornerRadius: NoopMetrics.cardRadius, style: .continuous)
-                            .fill(StrandPalette.surfaceBase.opacity(0.72))
-                    )
-                    .staggeredAppear(index: 0)
-                #endif
                 heartRateTrendSection.staggeredAppear(index: 1)
                 // Design Reset: rings -> Heart rate -> Your cards (the flat mockup order); the greeting +
                 // Synthesis read-out + vitals now sit below the pinned cards instead of crowding the hero.
@@ -2516,8 +2489,7 @@ struct TodayView: View {
         return Int(pct)
     }
 
-    /// The three score rings over a scenic hero background, WHOOP-style, with the Charge (recovery)
-    /// ring centred and enlarged as the hero and smaller Rest / Effort rings flanking it. Each ring
+    /// The three score rings, WHOOP order Sleep · Recovery · Strain, equal size. Each ring
     /// floats cleanly on the scenic field (no per-ring card); a tappable label + chevron sits beneath
     /// each and opens that score's section in the scoring guide. Rings are sized off the available
     /// width so the trio never crushes on a narrow phone nor bloats on iPad.
@@ -2540,22 +2512,19 @@ struct TodayView: View {
         // (the reported overlap/clipping). With a self-sizing HStack the row grows to fit its tallest column
         // and never clips. Until the first layout measures width, fall back to a sensible phone width so the
         // rings render at a reasonable size on the very first frame rather than collapsing.
+        let _ = whoopFamiliarNames
         let measured = heroRingRowWidth > 1 ? heroRingRowWidth : 345
-        // Design Reset: three EQUAL clean rings (no glow, faint track) in Charge / Effort / Rest order with
-        // generous spacing, mirroring the flat mockup. Sized off width so they stay equal on any phone.
+        // Three EQUAL closed rings (no glow, faint track) in Sleep / Recovery / Strain order.
+        // Sized off width so they stay equal on any phone.
         let ring = Self.heroRingDiameter(rowWidth: measured)
         HStack(alignment: .top, spacing: 22) {
-            // Component 4: Charge/Rest badge their real per-day merge winner; Effort has no badge.
-            // A1 (#514/#706): the Charge ring is TAPPABLE (a small chevron cue overlays the ring's bottom
-            // edge, INSIDE the ring frame so it adds no stacked height, keeping the #762 self-sizing row
-            // untouched). It opens the Charge breakdown sheet (the existing ChargeBreakdownSection), built
-            // lazily on tap. No new badge/dot/tier sits under the ring (that would re-load the #762 stack).
+            // WHOOP order: Sleep · Recovery · Strain. Charge stays the tappable breakdown; Effort has no badge.
+            heroRingColumn(section: .rest, domain: .rest, provenanceKey: "sleep_performance") { restRing(diameter: ring) }
             heroRingColumn(section: .charge, domain: .charge, provenanceKey: "recovery",
                            onRingTap: { showChargeBreakdown = true }) {
                 chargeRing(score: score, d: d, diameter: ring)
             }
             heroRingColumn(section: .effort, domain: .effort) { effortRing(d: d, diameter: ring) }
-            heroRingColumn(section: .rest, domain: .rest, provenanceKey: "sleep_performance") { restRing(diameter: ring) }
         }
         .frame(maxWidth: .infinity, alignment: .center)
         // Zero-impact width reader: a clear background that publishes the row's width up via preference. It
@@ -2576,9 +2545,9 @@ struct TodayView: View {
     /// Kotlin (the Android hero already reads its label from a localized resource, not the enum name).
     private static func domainLabel(_ domain: DomainTheme) -> LocalizedStringKey {
         switch domain {
-        case .charge: return "Charge"
-        case .effort: return "Effort"
-        case .rest:   return "Rest"
+        case .charge: return ScoreNames.familiar ? "Recovery" : "Charge"
+        case .effort: return ScoreNames.familiar ? "Strain" : "Effort"
+        case .rest:   return ScoreNames.familiar ? "Sleep" : "Rest"
         case .stress: return "Stress"
         }
     }
@@ -2587,9 +2556,9 @@ struct TodayView: View {
     /// interpolated from a localized literal (so the spoken sentence is translated, not half-English).
     private static func domainGuideAccessibilityLabel(_ domain: DomainTheme) -> LocalizedStringKey {
         switch domain {
-        case .charge: return "How Charge is calculated"
-        case .effort: return "How Effort is calculated"
-        case .rest:   return "How Rest is calculated"
+        case .charge: return ScoreNames.familiar ? "How Recovery is calculated" : "How Charge is calculated"
+        case .effort: return ScoreNames.familiar ? "How Strain is calculated" : "How Effort is calculated"
+        case .rest:   return ScoreNames.familiar ? "How Sleep is calculated" : "How Rest is calculated"
         case .stress: return "How Stress is calculated"
         }
     }

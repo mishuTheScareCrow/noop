@@ -109,13 +109,22 @@ private struct DevicesContent: View {
 
             addButton
                 .staggeredAppear(index: activeDevices.count)
-            #if os(iOS)
-            NoopButton("Guided 5.0 pairing", systemImage: "dot.radiowaves.left.and.right",
-                       kind: .secondary, fullWidth: true) {
-                showWhoop5Wizard = true
+            if !MacDashboardMode.isEnabled {
+                NoopButton("Guided 5.0 pairing", systemImage: "dot.radiowaves.left.and.right",
+                           kind: .secondary, fullWidth: true) {
+                    showWhoop5Wizard = true
+                }
+                .accessibilityLabel("Guided WHOOP 5.0 pairing")
+                .staggeredAppear(index: activeDevices.count + 1)
             }
-            .accessibilityLabel("Guided WHOOP 5.0 pairing")
-            .staggeredAppear(index: activeDevices.count + 1)
+            #if os(macOS)
+            if MacDashboardMode.isEnabled {
+                Text("This Mac is a dashboard. Pair WHOOP 5.0 on iPhone so it keeps the only encrypted bond. Live heart rate can still stream here.")
+                    .font(StrandFont.footnote)
+                    .foregroundStyle(StrandPalette.textTertiary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .staggeredAppear(index: activeDevices.count + 1)
+            }
             #endif
 
             if !removedDevices.isEmpty { removedSection }
