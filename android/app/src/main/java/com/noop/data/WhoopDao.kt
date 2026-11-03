@@ -575,6 +575,17 @@ interface WhoopDao : DeviceRegistryDao {
     @Query("SELECT COUNT(*) FROM respSample") suspend fun countResp(): Int
     @Query("SELECT COUNT(*) FROM gravitySample") suspend fun countGravity(): Int
 
+    // MARK: - Signal quality windows (Swift SignalQualityStore.swift v25)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertSignalQualityWindows(rows: List<SignalQualityWindowRow>)
+
+    @Query(
+        "SELECT * FROM signalQualityWindow WHERE deviceId = :deviceId " +
+            "AND windowStartTs >= :from AND windowStartTs <= :to ORDER BY windowStartTs ASC",
+    )
+    suspend fun signalQualityWindows(deviceId: String, from: Long, to: Long): List<SignalQualityWindowRow>
+
     // MARK: - Live convenience reads
 
     /** Latest HR sample for a device (most recent ts), or null. */

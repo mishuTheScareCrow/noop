@@ -40,7 +40,7 @@ final class MigrationTests: XCTestCase {
             let cols = try await store.columnNamesForTest(table: table)
             XCTAssertTrue(cols.contains("synced"), "\(table) missing synced column")
         }
-        XCTAssertEqual(WhoopStoreInfo.schemaVersion, 24)
+        XCTAssertEqual(WhoopStoreInfo.schemaVersion, 25)
     }
 
     /// v13 adds the `userEdited` flag to sleepSession (user-corrected wake times survive re-sync).
@@ -75,6 +75,17 @@ final class MigrationTests: XCTestCase {
         let tables = try await store.tableNames()
         XCTAssertTrue(tables.contains("syncTombstone"))
         XCTAssertTrue(tables.contains("hrBucket"))
-        XCTAssertEqual(WhoopStoreInfo.schemaVersion, 24)
+        XCTAssertTrue(tables.contains("signalQualityWindow"))
+        XCTAssertEqual(WhoopStoreInfo.schemaVersion, 25)
+    }
+
+    func testV25AddsSignalQualityWindowTable() async throws {
+        let store = try await WhoopStore.inMemory()
+        let cols = try await store.columnNamesForTest(table: "signalQualityWindow")
+        for c in ["deviceId", "windowStartTs", "quality", "artifactRatio", "coverage", "motionState", "algoVersion"] {
+            XCTAssertTrue(cols.contains(c), "signalQualityWindow missing \(c)")
+        }
+        let pk = try await store.primaryKeyColumns("signalQualityWindow")
+        XCTAssertEqual(pk, ["deviceId", "windowStartTs"])
     }
 }

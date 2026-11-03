@@ -519,6 +519,29 @@ extension WhoopStore {
             }
             try db.execute(sql: "CREATE INDEX IF NOT EXISTS idx_hrBucket_updatedAt ON hrBucket(updatedAt)")
         }
+
+        // v25: per-epoch signal quality for raw HR/R-R/gravity (30 s windows). Computed locally;
+        // additive NEW table only. Twin of Android MIGRATION_16_17.
+        migrator.registerMigration("v25-signal-quality-window") { db in
+            try db.create(table: "signalQualityWindow") { t in
+                t.column("deviceId", .text).notNull()
+                t.column("windowStartTs", .integer).notNull()
+                t.column("epochSec", .integer).notNull().defaults(to: 30)
+                t.column("quality", .double).notNull()
+                t.column("artifactRatio", .double).notNull()
+                t.column("coverage", .double).notNull()
+                t.column("motionState", .integer).notNull()
+                t.column("nRrInput", .integer).notNull().defaults(to: 0)
+                t.column("nRrArtifact", .integer).notNull().defaults(to: 0)
+                t.column("algoVersion", .integer).notNull().defaults(to: 1)
+                t.column("updatedAt", .integer).notNull().defaults(to: 0)
+                t.primaryKey(["deviceId", "windowStartTs"])
+            }
+            try db.execute(sql: """
+                CREATE INDEX IF NOT EXISTS idx_signalQualityWindow_updatedAt
+                ON signalQualityWindow(updatedAt)
+                """)
+        }
         return migrator
     }
 }

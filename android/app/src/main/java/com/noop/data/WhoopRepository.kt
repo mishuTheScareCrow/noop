@@ -758,6 +758,12 @@ class WhoopRepository(private val dao: WhoopDao) {
         }
     }
 
+    suspend fun upsertSignalQualityWindows(rows: List<SignalQualityWindowRow>) =
+        dao.upsertSignalQualityWindows(rows)
+
+    suspend fun signalQualityWindows(deviceId: String, from: Long, to: Long) =
+        dao.signalQualityWindows(deviceId, from, to)
+
     suspend fun respSamples(deviceId: String, from: Long, to: Long, limit: Int = DEFAULT_LIMIT) =
         dao.respSamples(deviceId, from, to, limit)
 

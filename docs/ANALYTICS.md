@@ -30,6 +30,24 @@ All analytics live in the cross-platform `StrandAnalytics` Swift package. Every 
 
 ---
 
+## Signal quality pipeline (raw HR / R-R / gravity)
+
+Between BLE ingest and downstream metrics, NOOP can score **30-second wall-clock epochs** of raw strap data. The pipeline is pure math in `StrandAnalytics` (Swift) with a Kotlin twin under `com.noop.analytics`. Results are stored in SQLite table `signalQualityWindow` (GRDB migration **v25** / Room **v17**). Existing stream rows are never rewritten.
+
+| Stage | Module | What it does |
+| --- | --- | --- |
+| Normalize | `StreamIntegrity` | Sort by `(ts, …)`, drop duplicate natural keys, flag out-of-order rows and BLE dropout gaps (integer unix seconds — **DST-safe**). |
+| R-R artifacts | `RRArtifactCorrector` | Lipponen & Tarvainen (2019) detection + correction (ectopic, missed, extra, long/short); outputs corrected R-R series + per-beat labels and artifact ratio (`ALGO_VERSION = 1`). |
+| Motion | `MotionGating` | Gravity-vector delta magnitude per epoch (stored motion proxy — raw IMU is not persisted today). States: `still` / `moving` / `unknown`. |
+| Score | `SignalQualityScorer` + `SignalQualityPipeline` | Combined **quality** in \[0, 1\] from coverage, `(1 − artifactRatio)`, and motion. |
+| Persist | `SignalQualityIndexer` + `WhoopStore.upsertSignalQualityWindows` | Refresh over a time range; upsert by `(deviceId, windowStartTs)`. |
+
+**PPG masking:** `SignalQualityWindow.isStillForPpgMetrics()` is true only when motion is `still` and quality ≥ 0.5 (configurable). Use this to mask optical/PPG-derived metrics during movement — informational only, not diagnostic.
+
+**Note:** Nightly HRV (`HRVAnalyzer`) still uses the Malik 20% filter for RMSSD parity; the LT2019 path is the canonical artifact layer for new quality gates.
+
+---
+
 ## What is actually wired into the app
 
 The package contains more analytics than the app currently surfaces. This section is the honest map of **library-only** vs **live**, verified against the app sources. The status below is shared across the Swift targets (macOS + iOS); Android runs the equivalent code through its own Kotlin/Room layer.

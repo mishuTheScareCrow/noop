@@ -548,7 +548,7 @@ and `.macOS(.v13)`; UI-framework code is behind `#if canImport(UIKit)` /
 |---|---|
 | `WhoopProtocol` | BLE framing, CRC, command/event/packet decode |
 | `WhoopStore` | Local SQLite (GRDB), migrations through **v24** (`updatedAt` / tombstones / `hrBucket`) |
-| `StrandAnalytics` | HRV / recovery / strain / sleep / correlation math |
+| `StrandAnalytics` | HRV / recovery / strain / sleep / signal-quality pipeline / correlation math |
 | `StrandImport` | WHOOP CSV + Apple Health importers |
 | `StrandSync` | Cloud sync client (JWT in Keychain; Neon URL never in the app) |
 | `StrandDesign` | SwiftUI design system + `ForkIdentity` |

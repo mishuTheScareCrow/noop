@@ -477,3 +477,19 @@ data class LiveSessionRow(
     val easeCount: Int,
     val hrSource: String,
 )
+
+/** Per-epoch signal quality (Swift `signalQualityWindow` v25). PK (deviceId, windowStartTs). */
+@Entity(tableName = "signalQualityWindow", primaryKeys = ["deviceId", "windowStartTs"])
+data class SignalQualityWindowRow(
+    val deviceId: String,
+    val windowStartTs: Long,
+    val epochSec: Int = 30,
+    val quality: Double,
+    val artifactRatio: Double,
+    val coverage: Double,
+    val motionState: Int,
+    val nRrInput: Int = 0,
+    val nRrArtifact: Int = 0,
+    val algoVersion: Int = 1,
+    val updatedAt: Long = 0,
+)

@@ -1,0 +1,15 @@
+---
+alwaysApply: true
+---
+
+You are working on NOOP, an open-source, fully offline companion app for WHOOP straps that stores data locally in SQLite.
+
+Rules for all work:
+- Before writing code, explore the repo and summarize the architecture: where BLE parsing, DB schema/migrations, metric computation, and UI live on each platform. Follow existing conventions.
+- Put algorithms in pure, platform-independent functions with no I/O so they are unit-testable. If the repo has a shared core, use it; otherwise keep the Android and macOS implementations numerically identical and document any deviation.
+- Every algorithm gets: a docstring citing its source paper/method, a version constant (e.g. ALGO_VERSION), unit tests with fixed fixtures, and edge-case handling (empty input, gaps, NaN).
+- Every computed metric carries a confidence/quality value. Never show a number computed from low-quality data.
+- Never write anything that sends data off-device.
+- Health features are informational only, never diagnostic. Use cautious UI wording.
+- Prefer small, reviewable commits. Do not refactor unrelated code.
+- Treat WHOOP 5.0/MG support as experimental: check which sensor channels are actually available before assuming any exist.

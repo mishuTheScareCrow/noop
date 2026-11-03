@@ -47,8 +47,9 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         DayOwnershipRow::class,
         LabMarkerRow::class,
         LiveSessionRow::class,
+        SignalQualityWindowRow::class,
     ],
-    version = 16,
+    version = 17,
     exportSchema = false,
 )
 abstract class WhoopDatabase : RoomDatabase() {
@@ -426,6 +427,23 @@ abstract class WhoopDatabase : RoomDatabase() {
             }
         }
 
+        internal val SIGNAL_QUALITY_WINDOW_MIGRATION_SQL: List<String> = listOf(
+            "CREATE TABLE IF NOT EXISTS `signalQualityWindow` (`deviceId` TEXT NOT NULL, " +
+                "`windowStartTs` INTEGER NOT NULL, `epochSec` INTEGER NOT NULL, " +
+                "`quality` REAL NOT NULL, `artifactRatio` REAL NOT NULL, `coverage` REAL NOT NULL, " +
+                "`motionState` INTEGER NOT NULL, `nRrInput` INTEGER NOT NULL, `nRrArtifact` INTEGER NOT NULL, " +
+                "`algoVersion` INTEGER NOT NULL, `updatedAt` INTEGER NOT NULL, " +
+                "PRIMARY KEY(`deviceId`, `windowStartTs`))",
+            "CREATE INDEX IF NOT EXISTS `idx_signalQualityWindow_updatedAt` " +
+                "ON `signalQualityWindow` (`updatedAt`)",
+        )
+
+        internal val MIGRATION_16_17 = object : Migration(16, 17) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                for (stmt in SIGNAL_QUALITY_WINDOW_MIGRATION_SQL) db.execSQL(stmt)
+            }
+        }
+
         private fun build(appContext: Context): WhoopDatabase =
             Room.databaseBuilder(appContext, WhoopDatabase::class.java, DB_NAME)
                 // #1014: replace ONLY the corruption handling of the default open-helper. The
@@ -440,7 +458,7 @@ abstract class WhoopDatabase : RoomDatabase() {
                     MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5,
                     MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10,
                     MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14,
-                    MIGRATION_14_15, MIGRATION_15_16,
+                    MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17,
                 )
                 // #1037: a FRESH install builds the schema straight at the current version and runs NO
                 // migrations, so the MIGRATION_7_8 "my-whoop" registry seed never fires and the WHOOP,
