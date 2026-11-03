@@ -22,8 +22,13 @@ enum CloudSyncScheduler {
     private static func handle(_ task: BGTask) {
         task.expirationHandler = { task.setTaskCompleted(success: false) }
         Task { @MainActor in
-            if let model = AppModel.shared, let store = await model.repo.storeHandle() {
-                _ = await model.cloudSync.sync(store: store, deviceId: model.deviceId)
+            if let model = AppModel.shared {
+                // The 15-minute DispatchSource backfill timer does not fire while iOS has suspended
+                // the process. A BGAppRefresh wake is the chance to drain strap history anyway.
+                model.ble.requestSync(.periodic)
+                if let store = await model.repo.storeHandle() {
+                    _ = await model.cloudSync.sync(store: store, deviceId: model.deviceId)
+                }
             }
             task.setTaskCompleted(success: true)
             schedule()

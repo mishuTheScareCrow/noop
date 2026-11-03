@@ -232,6 +232,8 @@ targets:
           - fetch
           # Neon cloud-sync pull/push while backgrounded (StrandSync).
           - processing
+          # Apple Health observer queries + enableBackgroundDelivery only wake the app with this mode.
+          - healthkit
         # #510: permit the scheduled debug auto-export's BGAppRefreshTask identifier. MUST match
         # ScheduledDebugExport.bgTaskIdentifier EXACTLY and be registered at launch (StrandiOSApp.init);
         # otherwise iOS refuses to schedule or deliver the background drop.
@@ -258,6 +260,7 @@ targets:
       path: StrandiOS/Resources/NOOP.entitlements
       properties:
         com.apple.developer.healthkit: true
+        com.apple.developer.healthkit.background-delivery: true
         com.apple.developer.healthkit.access: []
         com.apple.security.application-groups:
           - $(APP_GROUP_ID)

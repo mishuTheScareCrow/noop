@@ -1,6 +1,8 @@
 #if os(iOS)
 import SwiftUI
+import UIKit
 import StrandDesign
+import StrandSync
 
 /// iOS entry point. Unlike the macOS app (which adds a `MenuBarExtra` scene), iOS uses a single
 /// `WindowGroup`; the glanceable menu-bar role is filled by the Home/Lock-Screen widget instead.
@@ -164,10 +166,31 @@ struct StrandiOSApp: App {
                     await watch.pushLatest(from: model)
                 }
             } else if phase == .background {
-                // #155: refresh the Documents/noop_sync.txt drop file the user's Siri Shortcut logs
-                // into Apple Health. Gated inside writeIfEnabled on the opt-in default (OFF) — a
-                // no-op until the user turns on Shortcuts Export.
-                Task { await ShortcutHealthExport.writeIfEnabled(repo: model.repo) }
+                // Last chance before suspend: kick strap history, HealthKit catch-up, and cloud
+                // replica. BLEManager also holds a background task for the offload itself.
+                model.ble.requestSync(.background)
+                CloudSyncScheduler.schedule()
+                var bgTask = UIBackgroundTaskIdentifier.invalid
+                bgTask = UIApplication.shared.beginBackgroundTask(withName: "noop.scene-background-sync") {
+                    if bgTask != .invalid {
+                        UIApplication.shared.endBackgroundTask(bgTask)
+                        bgTask = .invalid
+                    }
+                }
+                Task {
+                    if health.auth == .authorized { await health.sync(days: 7) }
+                    if CloudSyncSettings.isEnabled, let store = await model.repo.storeHandle() {
+                        _ = await model.cloudSync.sync(store: store, deviceId: model.deviceId)
+                    }
+                    // #155: refresh the Documents/noop_sync.txt drop file the user's Siri Shortcut logs
+                    // into Apple Health. Gated inside writeIfEnabled on the opt-in default (OFF) — a
+                    // no-op until the user turns on Shortcuts Export.
+                    await ShortcutHealthExport.writeIfEnabled(repo: model.repo)
+                    if bgTask != .invalid {
+                        UIApplication.shared.endBackgroundTask(bgTask)
+                        bgTask = .invalid
+                    }
+                }
             }
         }
     }

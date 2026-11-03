@@ -1,6 +1,7 @@
 #if os(iOS)
 import Foundation
 import HealthKit
+import UIKit
 import WhoopStore
 import StrandImport
 
@@ -184,15 +185,28 @@ final class HealthKitBridge: ObservableObject {
                 observerQueries[key] = nil
             }
             let observer = HKObserverQuery(sampleType: type, predicate: nil) { [weak self] _, completion, _ in
-                // HealthKit invokes this on a background queue. Hop to the main actor (the bridge is
-                // @MainActor and `sync` mutates published state), run the incremental catch-up, then
-                // ALWAYS call completion so HealthKit keeps delivering. We don't tie completion to sync
-                // success: a transient store error shouldn't make HealthKit think we never handled the
-                // update and back off — the next foreground catch-up will reconcile.
-                guard let self else { completion(); return }
+                // HealthKit invokes this on a background queue. Begin a background task BEFORE
+                // returning so iOS does not suspend us before the MainActor hop runs; HealthKit
+                // also stops delivering if completion is never called.
+                let app = UIApplication.shared
+                var bgTask = UIBackgroundTaskIdentifier.invalid
+                bgTask = app.beginBackgroundTask(withName: "noop.healthkit-observer") {
+                    if bgTask != .invalid {
+                        app.endBackgroundTask(bgTask)
+                        bgTask = .invalid
+                    }
+                }
+                func finish() {
+                    completion()
+                    if bgTask != .invalid {
+                        app.endBackgroundTask(bgTask)
+                        bgTask = .invalid
+                    }
+                }
+                guard let self else { finish(); return }
                 Task { @MainActor in
                     await self.syncFromObserver(type: type)
-                    completion()
+                    finish()
                 }
             }
             store.execute(observer)

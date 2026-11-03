@@ -51,5 +51,11 @@ final class BackfillPolicyTests: XCTestCase {
         let last = 1000 - fe   // exactly at the baseline event floor
         XCTAssertTrue(BackfillPolicy.shouldRun(trigger: .connect, now: 1000, lastBackfillAt: last, emptyStreak: 99))
         XCTAssertTrue(BackfillPolicy.shouldRun(trigger: .foreground, now: 1000, lastBackfillAt: last, emptyStreak: 99))
+        XCTAssertTrue(BackfillPolicy.shouldRun(trigger: .background, now: 1000, lastBackfillAt: last, emptyStreak: 99))
+    }
+
+    func testBackgroundUsesTheEventFloor() {
+        XCTAssertFalse(BackfillPolicy.shouldRun(trigger: .background, now: 1000, lastBackfillAt: 1000 - fe + 1))
+        XCTAssertTrue(BackfillPolicy.shouldRun(trigger: .background, now: 1000, lastBackfillAt: 1000 - fe))
     }
 }

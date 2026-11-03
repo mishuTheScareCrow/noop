@@ -66,6 +66,7 @@
 		<string>location</string>
 		<string>fetch</string>
 		<string>processing</string>
+		<string>healthkit</string>
 	</array>
 	<key>UIFileSharingEnabled</key>
 	<true/>

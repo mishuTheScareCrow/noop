@@ -709,8 +709,14 @@ public final class BLEManager: NSObject, ObservableObject {
     /// probing a #617-paused link costs one bounded cycle and self-heals the same way); nil whenever the
     /// pause clears. Never persisted.
     private var bondLoopPausedAt: Date?
-    /// NotificationCenter token for the app-foreground salvage probe (installForegroundSalvageProbe).
-    private var foregroundSalvageObserver: NSObjectProtocol?
+    /// NotificationCenter tokens for scene-lifecycle observers (foreground salvage, background
+    /// history kick, protected-data retry).
+    private var sceneLifecycleObservers: [NSObjectProtocol] = []
+    #if os(iOS)
+    /// Held for the duration of a historical offload so iOS does not suspend the process between
+    /// BLE packets. Without this, a backgrounded offload dies as soon as the system freezes timers.
+    private var backfillBackgroundTask: UIBackgroundTaskIdentifier = .invalid
+    #endif
     /// Multi-WHOOP stale-pin recovery (#52). Consecutive "Encryption/Authentication is insufficient" bond
     /// refusals on the CURRENTLY PINNED peripheral. A stale registry pin (pointing at a strap that bonds to
     /// the official app / isn't really here) makes `connect()` drop the strap that DOES bond and loop
@@ -779,7 +785,7 @@ public final class BLEManager: NSObject, ObservableObject {
         // Strap-as-clock: an incoming EVENT packet kicks a rate-limited catch-up sync.
         router.onSyncTrigger = { [weak self] in self?.requestSync(.strap) }
         // #78 hole-4: a paused-for-bond-loop strap gets one bounded salvage attempt per app-foreground.
-        installForegroundSalvageProbe()
+        installSceneLifecycleObservers()
     }
 
     /// Build the WhoopStore + Collector + Backfiller asynchronously. Safe to call multiple
@@ -906,7 +912,7 @@ public final class BLEManager: NSObject, ObservableObject {
         // Strap-as-clock: an incoming EVENT packet kicks a rate-limited catch-up sync.
         router.onSyncTrigger = { [weak self] in self?.requestSync(.strap) }
         // #78 hole-4: a paused-for-bond-loop strap gets one bounded salvage attempt per app-foreground.
-        installForegroundSalvageProbe()
+        installSceneLifecycleObservers()
     }
 
     // MARK: Public API
@@ -1157,23 +1163,66 @@ public final class BLEManager: NSObject, ObservableObject {
         connectFromSystem()
     }
 
-    /// Observe the app-foreground notification and run the salvage probe. Installed once per manager from
-    /// init; self-contained here so the probe needs no per-target scene wiring. iOS and macOS only (the
-    /// watch never builds this file).
-    private func installForegroundSalvageProbe() {
+    /// Observe scene lifecycle so history offload does not depend on the app staying on screen.
+    /// Installed once per manager from init; self-contained here so the probe needs no per-target
+    /// scene wiring. iOS and macOS only (the watch never builds this file).
+    private func installSceneLifecycleObservers() {
         #if os(iOS) || os(macOS)
         #if os(iOS)
-        let name = UIApplication.didBecomeActiveNotification
+        let becomeActive = UIApplication.didBecomeActiveNotification
         #else
-        let name = NSApplication.didBecomeActiveNotification
+        let becomeActive = NSApplication.didBecomeActiveNotification
         #endif
-        foregroundSalvageObserver = NotificationCenter.default.addObserver(
-            forName: name, object: nil, queue: .main
+        sceneLifecycleObservers.append(NotificationCenter.default.addObserver(
+            forName: becomeActive, object: nil, queue: .main
         ) { [weak self] _ in
-            Task { @MainActor in self?.salvageProbeIfBondLoopPaused() }
-        }
+            Task { @MainActor in
+                self?.salvageProbeIfBondLoopPaused()
+                self?.requestSync(.foreground)
+            }
+        })
+        #if os(iOS)
+        sceneLifecycleObservers.append(NotificationCenter.default.addObserver(
+            forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor in
+                self?.requestSync(.background)
+            }
+        })
+        // After reboot the store is unreadable until the first unlock. A background reconnect that
+        // hits that window leaves `backfiller` nil; retry the moment protected data is available
+        // instead of waiting for the user to open the app (or for a timer that never fires suspended).
+        sceneLifecycleObservers.append(NotificationCenter.default.addObserver(
+            forName: UIApplication.protectedDataDidBecomeAvailableNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor in
+                await self?.bootstrapStore()
+                self?.requestSync(.connect)
+            }
+        })
+        #endif
         #endif
     }
+
+    #if os(iOS)
+    /// Ask iOS to keep the process running while history is draining. BLE packets still wake us with
+    /// `bluetooth-central`, but Swift Tasks / GCD timers freeze the moment the process is suspended.
+    private func beginBackfillBackgroundTask() {
+        if backfillBackgroundTask != .invalid {
+            UIApplication.shared.endBackgroundTask(backfillBackgroundTask)
+            backfillBackgroundTask = .invalid
+        }
+        backfillBackgroundTask = UIApplication.shared.beginBackgroundTask(withName: "noop.history-offload") { [weak self] in
+            self?.endBackfillBackgroundTask()
+        }
+    }
+
+    private func endBackfillBackgroundTask() {
+        guard backfillBackgroundTask != .invalid else { return }
+        UIApplication.shared.endBackgroundTask(backfillBackgroundTask)
+        backfillBackgroundTask = .invalid
+    }
+    #endif
 
     // MARK: Multi-WHOOP (additive — inert on the single-WHOOP path)
 
@@ -1478,6 +1527,22 @@ public final class BLEManager: NSObject, ObservableObject {
 
     // MARK: Backfill helpers
 
+    /// Once-per-connection WHOOP 5/MG history kick. Called from CLIENT_HELLO ack and from the live-HR
+    /// "link established" shortcut so a backgrounded 5/MG still clocks the strap and starts offload.
+    private func kickWhoop5HistorySessionIfNeeded() {
+        guard selectedModel.deviceFamily == .whoop5, !whoop5SessionStarted, cmdCharacteristic != nil else { return }
+        whoop5SessionStarted = true
+        connectHandshakeDone = true     // unblocks beginBackfill()'s guard
+        log("WHOOP 5/MG: connect handshake done — backfill unblocked")
+        if PuffinExperiment.broadcastHrEnabled { setBroadcastHr(true) }
+        send(.setClock, payload: BLEManager.setClockPayload())
+        send(.getClock, payload: [])
+        log("WHOOP 5/MG: clock synced (set/get) — strap can persist history now")
+        log("WHOOP 5/MG: scheduling first historical offload (connect)")
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in self?.requestSync(.connect) }
+        startBackfillTimer()
+    }
+
     /// Start a historical-offload session: tell the store machine to begin, flip the routing
     /// flag, kick the strap with sendHistoricalData, and arm the idle timeout.
     @discardableResult
@@ -1519,6 +1584,9 @@ public final class BLEManager: NSObject, ObservableObject {
         // strap streams HISTORY_START → type-47 records → HISTORY_END (acked) … → HISTORY_COMPLETE.
         send(.sendHistoricalData, payload: [0x00], writeType: .withResponse)
         armBackfillTimeout()
+        #if os(iOS)
+        beginBackfillBackgroundTask()
+        #endif
         log("Backfill: session started — historical offload requested")
         return true
     }
@@ -1752,6 +1820,10 @@ public final class BLEManager: NSObject, ObservableObject {
         if reason == "timeout" || reason == "HISTORY_COMPLETE" {
             maybeAutoContinueBackfill(trimAdvanced: trimAdvanced,
                                       rowsPersisted: backfiller?.sessionRowsPersisted ?? 0)
+        } else {
+            #if os(iOS)
+            endBackfillBackgroundTask()
+            #endif
         }
     }
 
@@ -1769,7 +1841,12 @@ public final class BLEManager: NSObject, ObservableObject {
     private func maybeAutoContinueBackfill(trimAdvanced: Bool, rowsPersisted: Int) {
         // Cheap pre-checks first (no Task if we already know we won't continue): still connected, under
         // the cap, and the trim moved. The frontier read only happens when those already hold.
-        guard state.connected, state.bonded else { return }
+        guard state.connected, state.bonded else {
+            #if os(iOS)
+            endBackfillBackgroundTask()
+            #endif
+            return
+        }
         let newest = strapNewestTs
         let count = consecutiveAutoContinues
         Task { @MainActor in
@@ -1805,6 +1882,9 @@ public final class BLEManager: NSObject, ObservableObject {
                 if count < BackfillContinuation.defaultMaxAutoContinues {
                     consecutiveAutoContinues = 0
                 }
+                #if os(iOS)
+                endBackfillBackgroundTask()
+                #endif
                 return
             }
             // Guard against a race: a real backfill may already have re-started (periodic/connect) in the
@@ -2791,6 +2871,9 @@ extension BLEManager: @preconcurrency CBCentralManagerDelegate {
         backfillTimeout = nil
         backfillFrameQueue.removeAll()
         backfillDraining = false
+        #if os(iOS)
+        endBackfillBackgroundTask()
+        #endif
         uploadTimer?.cancel()
         uploadTimer = nil
         backfillTimer?.cancel()
@@ -3155,28 +3238,7 @@ extension BLEManager: @preconcurrency CBPeripheralDelegate {
             // once or it would re-issue SEND_HISTORICAL_DATA mid-stream and storm the strap. The notify
             // re-subscribe + realtime-arm above are idempotent and intentionally run on every re-entry;
             // only this block is gated. `whoop5SessionStarted` resets on disconnect.
-            if !whoop5SessionStarted {
-                whoop5SessionStarted = true
-                connectHandshakeDone = true     // unblocks beginBackfill()'s guard
-                log("WHOOP 5/MG: connect handshake done — backfill unblocked")
-                // Re-apply the Broadcast-HR device-config flag if the user opted in (#181).
-                if PuffinExperiment.broadcastHrEnabled { setBroadcastHr(true) }
-                // Clock the strap BEFORE history: an un-clocked WHOOP 5 discards sensor data ("RTC
-                // timestamp … is invalid; not saving data to flash") and history offloads "succeed"
-                // with metadata only. Same 8-byte payload as the WHOOP4 handshake, puffin-framed;
-                // GET_CLOCK's reply rides the puffin notify chars and never touches the WHOOP4
-                // clockRef correlation path. The 1.5s deferral below keeps clock-before-history.
-                // Hardware-validated ordering (#78 fork).
-                send(.setClock, payload: BLEManager.setClockPayload())
-                send(.getClock, payload: [])
-                log("WHOOP 5/MG: clock synced (set/get) — strap can persist history now")
-                log("WHOOP 5/MG: scheduling first historical offload (connect)")
-                // Deferred ~1.5s so the puffin notify subscriptions settle before SEND_HISTORICAL_DATA,
-                // mirroring the WHOOP4 kick. requestSync → beginBackfill is itself gated on
-                // connectHandshakeDone, so a racing foreground/restore trigger can't fire it early.
-                DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in self?.requestSync(.connect) }
-                startBackfillTimer()            // re-offload the type-47 store every backfillIntervalSeconds
-            }
+            kickWhoop5HistorySessionIfNeeded()
             return
         }
 
@@ -3348,6 +3410,10 @@ extension BLEManager: @preconcurrency CBPeripheralDelegate {
             if selectedModel.deviceFamily == .whoop5, !state.bonded {
                 state.bonded = true
                 log("WHOOP 5/MG: live HR streaming — marking the link established (experimental).")
+                // Live HR can land in the background before CLIENT_HELLO's .withResponse write
+                // completes. If we already have a command characteristic, start history here so a
+                // backgrounded 5/MG still offloads instead of waiting for the user to open the app.
+                kickWhoop5HistorySessionIfNeeded()
             }
         case BLEManager.batteryChar:
             // 0x2A19 = percent — 5/MG ONLY. The WHOOP 4.0's 0x2A19 is a stub constant 100 (real value =

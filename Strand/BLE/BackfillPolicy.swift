@@ -6,6 +6,7 @@ enum BackfillTrigger {
     case periodic      // the repeating timer while connected+bonded
     case connect       // a (re)connect / bond confirmation
     case foreground    // the app became active (scenePhase .active)
+    case background    // the app left the screen (scenePhase .background) — last chance before suspend
     case manual        // the user tapped "Sync now"
     case strap         // an incoming strap EVENT packet (WHOOP's HighFreqSyncPrompt analog)
     case autoContinue  // #364: an immediate back-to-back continuation of a deep oldest-first backlog,
@@ -40,7 +41,9 @@ enum BackfillPolicy {
         // .manual (user-tapped) and .autoContinue (#364 expedited backlog drain) always run — both are
         // deliberately un-floored; .autoContinue's runaway protection lives in BLEManager's cap, not here.
         case .manual, .autoContinue: return true
-        case .connect, .foreground:  return elapsed >= eventFloorSeconds
+        // Scene transitions keep the event floor (absorb flaps) but never empty-backoff: leaving the
+        // app is the last chance to start an offload before iOS suspends the process.
+        case .connect, .foreground, .background: return elapsed >= eventFloorSeconds
         case .strap:                 return elapsed >= eventFloorSeconds * backoff
         case .periodic:              return elapsed >= periodicFloorSeconds * backoff
         }
