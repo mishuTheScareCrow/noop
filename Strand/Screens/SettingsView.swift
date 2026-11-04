@@ -59,6 +59,7 @@ struct SettingsView: View {
     @AppStorage(PuffinExperiment.experimentalSleepWakeAKey) private var experimentalSleepWakeAEnabled = false
     @AppStorage(PuffinExperiment.experimentalTrainingLoadKey) private var experimentalTrainingLoadEnabled = false
     @AppStorage(PuffinExperiment.experimentalMuscularLoadKey) private var experimentalMuscularLoadEnabled = false
+    @AppStorage(PuffinExperiment.experimentalActivityEnergyKey) private var experimentalActivityEnergyEnabled = false
     @AppStorage(TrimpMethodPrefs.key) private var trimpMethodRaw = TrimpMethodPreference.edwards.rawValue
 
     // Imperial/Metric display preference (D#103). Stored data is always SI; this only changes how
@@ -338,6 +339,13 @@ struct SettingsView: View {
                                      range: 120...230, step: 1, format: "%.0f",
                                      accessibility: String(localized: "Height in centimetres"))
                     }
+                }
+                if !profile.bodyMetricsSaved {
+                    Text("Confirm your age, sex, weight, and height for shadow calorie estimates (Experimental activity & energy).")
+                        .font(StrandFont.caption)
+                        .foregroundStyle(StrandPalette.textTertiary)
+                    Button("Mark body metrics as saved") { profile.markBodyMetricsSaved() }
+                        .font(StrandFont.subhead)
                 }
                 rowDivider
                 // Waist (optional). Unlike the rows above it, an empty waist is valid (0 = unset) —
@@ -1179,6 +1187,17 @@ struct SettingsView: View {
                 .toggleStyle(.switch)
                 .tint(StrandPalette.accent)
                 .disabled(!experimentalTrainingLoadEnabled)
+                Toggle(isOn: $experimentalActivityEnergyEnabled) {
+                    Text("Experimental activity & energy (shadow)")
+                        .font(StrandFont.subhead)
+                        .foregroundStyle(StrandPalette.textPrimary)
+                }
+                .toggleStyle(.switch)
+                .tint(StrandPalette.accent)
+                Text("Hybrid pedometer, change-point workout classification, Keytel/MET calories, and Uth VO₂ in parallel with live steps/cals. Requires saved body metrics for energy. Informational only.")
+                    .font(StrandFont.caption)
+                    .foregroundStyle(StrandPalette.textTertiary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
     }

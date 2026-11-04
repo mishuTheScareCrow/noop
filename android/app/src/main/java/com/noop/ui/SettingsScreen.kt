@@ -1594,6 +1594,38 @@ fun SettingsScreen(vm: AppViewModel, onOpenTestCentre: () -> Unit = {}) {
                     style = NoopType.caption,
                     color = Palette.textTertiary,
                 )
+                var experimentalActivityEnergy by remember { mutableStateOf(puffinExperiment.experimentalActivityEnergy) }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                ) {
+                    Text(
+                        "Experimental activity & energy (shadow)",
+                        style = NoopType.subhead,
+                        color = Palette.textPrimary,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Switch(
+                        checked = experimentalActivityEnergy,
+                        onCheckedChange = {
+                            experimentalActivityEnergy = it
+                            puffinExperiment.experimentalActivityEnergy = it
+                        },
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = Palette.surfaceBase,
+                            checkedTrackColor = Palette.accent,
+                            uncheckedThumbColor = Palette.textSecondary,
+                            uncheckedTrackColor = Palette.surfaceInset,
+                            uncheckedBorderColor = Palette.hairline,
+                        ),
+                    )
+                }
+                Text(
+                    "Hybrid pedometer, classified workouts, Keytel/MET calories, Uth VO₂. Requires saved body metrics for energy. Informational only.",
+                    style = NoopType.caption,
+                    color = Palette.textTertiary,
+                )
 
                 // Diagnostics: dump the decoded per-sample sensor streams (last 24h) to one long-format
                 // CSV so power users / external devs can prototype sleep/activity/VBT algorithms on real

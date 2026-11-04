@@ -26,6 +26,9 @@ struct AutoWorkoutCard: View {
     @State private var handledThisSession = false
     /// Guards the Save button while the write is in flight.
     @State private var saving = false
+    @State private var classifiedSport: ActivitySport?
+    @State private var selectedSport: ActivitySport = .other
+    @AppStorage(PuffinExperiment.experimentalActivityEnergyKey) private var activityEnergyShadow = false
 
     var body: some View {
         Group {
@@ -68,6 +71,16 @@ struct AutoWorkoutCard: View {
                     .font(StrandFont.footnote)
                     .foregroundStyle(StrandPalette.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
+
+                if activityEnergyShadow, classifiedSport != nil {
+                    Picker("Activity type", selection: $selectedSport) {
+                        Text("Walk").tag(ActivitySport.walk)
+                        Text("Run").tag(ActivitySport.run)
+                        Text("Cycle").tag(ActivitySport.cycle)
+                        Text("Other").tag(ActivitySport.other)
+                    }
+                    .pickerStyle(.segmented)
+                }
 
                 HStack(spacing: NoopMetrics.space3) {
                     Button {
@@ -112,13 +125,30 @@ struct AutoWorkoutCard: View {
         // A fresh scan resets the session guard so a NEW window can surface after one is handled.
         if next != candidate { handledThisSession = false }
         candidate = next
+        if let w = next, activityEnergyShadow {
+            classifiedSport = await repo.shadowClassifiedSport(for: w)
+            selectedSport = classifiedSport ?? .other
+        } else {
+            classifiedSport = nil
+            selectedSport = .other
+        }
+    }
+
+    private func sportLabel(_ s: ActivitySport) -> String {
+        switch s {
+        case .walk: return "Walk"
+        case .run: return "Run"
+        case .cycle: return "Cycle"
+        case .other: return "Workout"
+        }
     }
 
     private func save(_ w: DetectedWorkout) {
         saving = true
         handledThisSession = true
         Task {
-            _ = await repo.saveDetectedWorkout(w)
+            let sport = activityEnergyShadow && classifiedSport != nil ? sportLabel(selectedSport) : "Workout"
+            _ = await repo.saveDetectedWorkout(w, sport: sport)
             await repo.refresh()   // surfaces the new workout + drops it from re-suggestion
             saving = false
         }

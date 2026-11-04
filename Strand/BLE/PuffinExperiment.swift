@@ -76,6 +76,13 @@ enum PuffinExperiment {
 
     static var experimentalMuscularLoadEnabled: Bool { UserDefaults.standard.bool(forKey: experimentalMuscularLoadKey) }
 
+    /// Opt-in shadow activity detection + energy estimation (pedometer, change-point workouts, Keytel/MET calories, Uth VO₂).
+    static let experimentalActivityEnergyKey = "noopExperimentalActivityEnergy"
+
+    static var experimentalActivityEnergyEnabled: Bool {
+        UserDefaults.standard.bool(forKey: experimentalActivityEnergyKey)
+    }
+
     /// Opt-in "Auto-detect workouts": after a sync / on Today appear, scan the last day or two of HR for a
     /// SUSTAINED-ELEVATED window (resting HR + 30 bpm held ≥ 12 min) that doesn't overlap a saved workout,
     /// and surface ONE dismissible Today card offering to save it as a manual-style workout. Pure read +

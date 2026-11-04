@@ -768,6 +768,11 @@ class WhoopRepository(private val dao: WhoopDao) {
 
     suspend fun upsertTrainingLoadDay(row: TrainingLoadDayRow) = dao.upsertTrainingLoadDay(row)
 
+    suspend fun upsertActivityDay(row: ActivityDayRow) = dao.upsertActivityDay(row)
+
+    suspend fun activityDay(deviceId: String, day: String): ActivityDayRow? =
+        dao.activityDay(deviceId, day)
+
     suspend fun nightlyMetric(deviceId: String, day: String): NightlyMetricRow? =
         dao.nightlyMetric(deviceId, day)
 

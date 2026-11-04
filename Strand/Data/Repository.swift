@@ -2285,6 +2285,25 @@ final class Repository: ObservableObject {
     /// candidate to suggest , newest first , that is NOT already saved and NOT previously dismissed.
     /// Returns nil when the toggle is off, there's nothing to suggest, or detection finds nothing.
     /// PURE READ: never writes a workout. The window scans from `daysBack` days ago to now.
+    /// Shadow classified bout from `activityDay.workoutsJson` when experimental activity/energy is on.
+    func shadowClassifiedSport(for w: DetectedWorkout) async -> ActivitySport? {
+        guard PuffinExperiment.experimentalActivityEnergyEnabled else { return nil }
+        let computedId = deviceId + "-noop"
+        let offsetSec = TimeZone.current.secondsFromGMT()
+        let now = Int(Date().timeIntervalSince1970)
+        for back in 0..<3 {
+            let dayStart = IntelligenceEngine.midnightLocal(now - back * 86_400, offsetSec: offsetSec)
+            let day = AnalyticsEngine.dayString(dayStart, offsetSec: offsetSec)
+            guard let row = try? await store.activityDay(deviceId: computedId, day: day),
+                  let data = row.workoutsJson.data(using: .utf8),
+                  let bouts = try? JSONDecoder().decode([DetectedActivityBout].self, from: data) else { continue }
+            if let bout = bouts.first(where: { abs($0.start - w.startSec) < 120 && abs($0.end - w.endSec) < 120 }) {
+                return bout.sport
+            }
+        }
+        return nil
+    }
+
     func autoDetectCandidate(daysBack: Int = 2) async -> DetectedWorkout? {
         guard PuffinExperiment.autoDetectWorkoutsEnabled else { return nil }
         let now = Int(Date().timeIntervalSince1970)
@@ -2326,11 +2345,11 @@ final class Repository: ObservableObject {
     /// it persists exactly like a hand-entered session under the strap source. After saving, the screen
     /// re-queries (the new saved span now excludes this window from re-suggestion).
     @discardableResult
-    func saveDetectedWorkout(_ w: DetectedWorkout) async -> Bool {
+    func saveDetectedWorkout(_ w: DetectedWorkout, sport: String = "Workout") async -> Bool {
         let durationMin = max(1, w.durationMin)
         let start = Date(timeIntervalSince1970: TimeInterval(w.startSec))
         guard let row = WorkoutSource.buildManualRow(start: start, durationMin: durationMin,
-                                                     sport: "Workout", avgHr: w.avgBpm,
+                                                     sport: sport, avgHr: w.avgBpm,
                                                      energyKcal: nil) else { return false }
         await saveManualWorkout(row)
         return true

@@ -606,6 +606,33 @@ extension WhoopStore {
                 CREATE INDEX IF NOT EXISTS idx_trainingLoadDay_updatedAt ON trainingLoadDay(updatedAt)
                 """)
         }
+
+        migrator.registerMigration("v28-activity-day") { db in
+            try db.create(table: "activityDay") { t in
+                t.column("deviceId", .text).notNull()
+                t.column("day", .text).notNull()
+                t.column("steps", .integer)
+                t.column("stepsSource", .text)
+                t.column("stepsQuality", .double).notNull().defaults(to: 0)
+                t.column("cadenceSpm", .double)
+                t.column("cadenceQuality", .double).notNull().defaults(to: 0)
+                t.column("activeKcalShadow", .double)
+                t.column("bmrKcalShadow", .double)
+                t.column("energyQuality", .double).notNull().defaults(to: 0)
+                t.column("energyMethod", .text)
+                t.column("vo2maxShadow", .double)
+                t.column("vo2maxSource", .text)
+                t.column("fitnessAgeShadow", .double)
+                t.column("workoutsJson", .text).notNull().defaults(to: "[]")
+                t.column("aggregateQuality", .double).notNull().defaults(to: 0)
+                t.column("algoVersion", .integer).notNull().defaults(to: 1)
+                t.column("updatedAt", .integer).notNull().defaults(to: 0)
+                t.primaryKey(["deviceId", "day"])
+            }
+            try db.execute(sql: """
+                CREATE INDEX IF NOT EXISTS idx_activityDay_updatedAt ON activityDay(updatedAt)
+                """)
+        }
         return migrator
     }
 }

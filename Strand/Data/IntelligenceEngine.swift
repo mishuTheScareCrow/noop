@@ -115,6 +115,8 @@ final class IntelligenceEngine: ObservableObject {
         let sleepWakeShadowTrace: [String]
         /// Shadow training-load comparison lines (flag-gated). Does not alter live Effort.
         let trainingLoadShadowTrace: [String]
+        /// Shadow activity/energy comparison lines (flag-gated).
+        let activityEnergyShadowTrace: [String]
     }
 
     struct Computed: Identifiable {
@@ -436,6 +438,7 @@ final class IntelligenceEngine: ObservableObject {
         let stepsTraceActive = TestCentre.active(.steps)
         let runTrainingLoadShadow = PuffinExperiment.experimentalTrainingLoadEnabled
         let runMuscularLoad = PuffinExperiment.experimentalMuscularLoadEnabled
+        let runActivityEnergyShadow = PuffinExperiment.experimentalActivityEnergyEnabled
         let trimpMethodPref = TrimpMethodPrefs.preference
         struct TrainingLoadWorkItem: Sendable {
             let day: String
@@ -447,10 +450,23 @@ final class IntelligenceEngine: ObservableObject {
             let liveStrain: Double?
             let workouts: [ExerciseSession]
         }
+        struct ActivityWorkItem: Sendable {
+            let day: String
+            let dayHr: [HRSample]
+            let dayGrav: [GravitySample]
+            let daySteps: [StepSample]
+            let restingHR: Double
+            let motionIntensity: Double?
+            let motionEstimateSteps: Int?
+            let motionEstimateQuality: Double
+            let paIndex: Double
+        }
+        let bodyMetricsSaved = profile.bodyMetricsSaved
         let hrMaxOverrideVal = profile.hrMaxOverride
         let scanned: [DayScan] = await Task.detached(priority: .utility) {
             var out: [DayScan] = []
             var tlWork: [TrainingLoadWorkItem] = []
+            var actWork: [ActivityWorkItem] = []
             for offset in 0..<maxDays {
                 let dayStart = nowLocalMidnight - offset * 86_400
                 let day = AnalyticsEngine.dayString(dayStart, offsetSec: tzOffset)
@@ -611,6 +627,27 @@ final class IntelligenceEngine: ObservableObject {
                         restingHR: rest, liveStrain: res.strain,
                         workouts: res.workouts))
                 }
+                if runActivityEnergyShadow {
+                    let rest = Double(res.daily.restingHr ?? Int(StrainScorer.defaultRestingHR))
+                    let gravForMotion = dayGrav.isEmpty ? grav : dayGrav
+                    let motion = StepsEstimateEngine.dayMotionIntensity(gravForMotion)
+                    var estSteps: Int?
+                    var estQ = 0.0
+                    if motion > StepsEstimateEngine.minMotionForFit,
+                       let cal = StepsEstimateEngine.calibrate([], manualOverride: profile.stepsManualOverride) {
+                        estSteps = StepsEstimateEngine.estimate(motion: motion, calibration: cal)
+                        estQ = cal.confidence
+                    }
+                    let activeDays = min(7, max(0, res.daily.exerciseCount ?? 0))
+                    let pa = FitnessAgeEngine.physicalActivityIndexFromStrain(
+                        activeDaysPerWeek: activeDays, meanActiveStrain: res.strain ?? 0)
+                    actWork.append(ActivityWorkItem(
+                        day: day, dayHr: dayHr,
+                        dayGrav: gravForMotion, daySteps: daySteps,
+                        restingHR: rest, motionIntensity: motion,
+                        motionEstimateSteps: estSteps, motionEstimateQuality: estQ,
+                        paIndex: pa))
+                }
                 // ── Steps test mode: 5/MG raw-counter trace ──────────────────────────────────────────────
                 // Only built when the Steps mode is on (the gate was read once before the loop). Recomputes
                 // the SAME wrap-aware @57 sum analyzeDay just ran, over the SAME `daySteps` calendar-day
@@ -650,7 +687,8 @@ final class IntelligenceEngine: ObservableObject {
                                    readOwner: owner, hrRows: hr.count,
                                    sleepTrace: sleepTrace, stepsTrace: stepsTrace,
                                    sleepWakeShadowTrace: sleepWakeShadowTrace,
-                                   trainingLoadShadowTrace: []))
+                                   trainingLoadShadowTrace: [],
+                                   activityEnergyShadowTrace: []))
             }
             var tlTraceByDay: [String: [String]] = [:]
             if runTrainingLoadShadow {
@@ -679,13 +717,35 @@ final class IntelligenceEngine: ObservableObject {
                 }
                 AdaptiveHRMaxStateStore.save(hrMaxState, deviceId: computedId)
             }
-            if !tlTraceByDay.isEmpty {
+            var actTraceByDay: [String: [String]] = [:]
+            if runActivityEnergyShadow {
+                for item in actWork.sorted(by: { $0.day < $1.day }) {
+                    let input = ActivityComputer.Input(
+                        day: item.day, hr: item.dayHr, gravity: item.dayGrav, steps: item.daySteps,
+                        profile: up, bodyMetricsSaved: bodyMetricsSaved, bodyFatPct: nil,
+                        restingHR: item.restingHR, hrMaxOverride: hrMaxOverrideVal,
+                        motionIntensity: item.motionIntensity,
+                        motionEstimateSteps: item.motionEstimateSteps,
+                        motionEstimateQuality: item.motionEstimateQuality,
+                        paIndex: item.paIndex, gpsWorkouts: [])
+                    let cmp = ActivityShadow.run(input: input)
+                    if let r = cmp.result {
+                        _ = try? await ActivityIndexer.persist(result: r, store: store, deviceId: computedId)
+                    }
+                    actTraceByDay[item.day] = cmp.lines
+                    if let r = cmp.result, let url = Self.activityEnergyShadowExportURL {
+                        try? ActivityShadowExporter.appendJSONLine(to: url, day: item.day, result: r)
+                    }
+                }
+            }
+            if !tlTraceByDay.isEmpty || !actTraceByDay.isEmpty {
                 out = out.map { scan in
                     DayScan(result: scan.result, rhrLine: scan.rhrLine,
                             readOwner: scan.readOwner, hrRows: scan.hrRows,
                             sleepTrace: scan.sleepTrace, stepsTrace: scan.stepsTrace,
                             sleepWakeShadowTrace: scan.sleepWakeShadowTrace,
-                            trainingLoadShadowTrace: tlTraceByDay[scan.result.daily.day] ?? [])
+                            trainingLoadShadowTrace: tlTraceByDay[scan.result.daily.day] ?? [],
+                            activityEnergyShadowTrace: actTraceByDay[scan.result.daily.day] ?? [])
                 }
             }
             return out
@@ -717,6 +777,7 @@ final class IntelligenceEngine: ObservableObject {
             for line in scan.stepsTrace { diagnosticSink?(line, .steps) }
             for line in scan.sleepWakeShadowTrace { diagnosticSink?(line, .sleep) }
             for line in scan.trainingLoadShadowTrace { diagnosticSink?(line, .sleep) }
+            for line in scan.activityEnergyShadowTrace { diagnosticSink?(line, .sleep) }
             scoredNights.append((daily: res.daily, strain: res.strain, cachedSleep: res.cachedSleep,
                                  workouts: res.workouts, nightlySkin: res.nightlySkinTempC,
                                  sessionMotion: res.sessionMotionByStart,
@@ -1321,6 +1382,12 @@ final class IntelligenceEngine: ObservableObject {
         guard let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
         else { return nil }
         return dir.appendingPathComponent("noop_training_load_shadow.jsonl")
+    }
+
+    static var activityEnergyShadowExportURL: URL? {
+        guard let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+        else { return nil }
+        return dir.appendingPathComponent("noop_activity_energy_shadow.jsonl")
     }
 
     /// CAPTURE-B (#814/#799): build the universal `dayOwner …` self-diagnostic line VERBATIM (the Test

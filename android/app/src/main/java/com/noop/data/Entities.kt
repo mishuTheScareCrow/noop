@@ -548,3 +548,26 @@ data class TrainingLoadDayRow(
     val algoVersion: Int = 1,
     val updatedAt: Long = 0,
 )
+
+/** Shadow activity/energy metrics (Swift `activityDay` v28). PK (deviceId, day). */
+@Entity(tableName = "activityDay", primaryKeys = ["deviceId", "day"])
+data class ActivityDayRow(
+    val deviceId: String,
+    val day: String,
+    val steps: Int? = null,
+    val stepsSource: String? = null,
+    val stepsQuality: Double = 0.0,
+    val cadenceSpm: Double? = null,
+    val cadenceQuality: Double = 0.0,
+    val activeKcalShadow: Double? = null,
+    val bmrKcalShadow: Double? = null,
+    val energyQuality: Double = 0.0,
+    val energyMethod: String? = null,
+    val vo2maxShadow: Double? = null,
+    val vo2maxSource: String? = null,
+    val fitnessAgeShadow: Double? = null,
+    val workoutsJson: String = "[]",
+    val aggregateQuality: Double = 0.0,
+    val algoVersion: Int = 1,
+    val updatedAt: Long = 0,
+)

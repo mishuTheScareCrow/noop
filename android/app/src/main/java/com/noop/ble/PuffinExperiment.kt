@@ -69,6 +69,10 @@ class PuffinExperiment(private val prefs: SharedPreferences) {
         get() = prefs.getBoolean(KEY_EXPERIMENTAL_MUSCULAR_LOAD, false)
         set(v) = prefs.edit().putBoolean(KEY_EXPERIMENTAL_MUSCULAR_LOAD, v).apply()
 
+    var experimentalActivityEnergy: Boolean
+        get() = prefs.getBoolean(KEY_EXPERIMENTAL_ACTIVITY_ENERGY, false)
+        set(v) = prefs.edit().putBoolean(KEY_EXPERIMENTAL_ACTIVITY_ENERGY, v).apply()
+
     companion object {
         /** Persisted preferences file. */
         private const val PREFS = "noop_experiments"
@@ -93,6 +97,8 @@ class PuffinExperiment(private val prefs: SharedPreferences) {
         const val KEY_EXPERIMENTAL_TRAINING_LOAD = "noopExperimentalTrainingLoad"
 
         const val KEY_EXPERIMENTAL_MUSCULAR_LOAD = "noopExperimentalMuscularLoad"
+
+        const val KEY_EXPERIMENTAL_ACTIVITY_ENERGY = "noopExperimentalActivityEnergy"
 
         fun from(context: Context): PuffinExperiment =
             PuffinExperiment(context.getSharedPreferences(PREFS, Context.MODE_PRIVATE))

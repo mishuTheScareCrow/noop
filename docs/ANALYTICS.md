@@ -255,6 +255,21 @@ HRV is the dominant driver, and NOOP needs a few nights to learn your personal b
 
 ---
 
+## Activity and energy shadow
+
+When **Settings → Experimental activity & energy (shadow)** is on (`noopExperimentalActivityEnergy`), NOOP runs a parallel pipeline after each `analyzeDay` pass. **Live** `DailyMetric.steps`, `activeKcalEst`, `WorkoutDetector` rows, and the Fitness Age card are unchanged.
+
+| Piece | Module |
+|--------|--------|
+| **Hybrid steps** | `ActivityPedometer` — band-pass peaks on dense gravity magnitude; fallback to @57 counter or `StepsEstimateEngine` |
+| **Workouts** | `ActivityChangePointDetector` + `ActivityClassifier` → walk/run/cycle/other with confidence |
+| **Energy** | `EnergyEstimator` — Keytel 2005 active HR, Mifflin–St Jeor (or Katch–McArdle if body fat available), MET fallback; withheld without saved body metrics |
+| **VO₂ / fitness age** | `Vo2maxEstimator` — Uth–Sørensen baseline; optional GPS HR–speed refinement; Nes-derived fitness age from shadow VO₂ |
+
+Persistence: table **`activityDay`** (GRDB v28 / Room v20), `algoVersion`, `workoutsJson`. Export: `noop_activity_energy_shadow.jsonl`. Auto-detect card can show shadow sport when both this flag and auto-detect workouts are on.
+
+---
+
 ## Training load shadow (explainable Effort module)
 
 When **Settings → Experimental training load (shadow)** is on, NOOP runs a parallel pipeline after each `analyzeDay` pass. **Live Effort** (`dailyMetric.strain` from `StrainScorer`) is unchanged until validation passes.

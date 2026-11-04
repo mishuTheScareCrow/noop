@@ -768,6 +768,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                         useExperimentalSleepWakeA = PuffinExperiment.from(appContext).experimentalSleepWakeA,
                         useExperimentalTrainingLoad = PuffinExperiment.from(appContext).experimentalTrainingLoad,
                         useExperimentalMuscularLoad = PuffinExperiment.from(appContext).experimentalMuscularLoad,
+                        useExperimentalActivityEnergy = PuffinExperiment.from(appContext).experimentalActivityEnergy,
+                        bodyMetricsSaved = appContext.getSharedPreferences("noop_prefs", android.content.Context.MODE_PRIVATE)
+                            .getBoolean(UserProfileCompleteness.BODY_METRICS_SAVED_KEY, false),
                         trimpMethod = TrimpMethodPrefs.preference(appContext),
                         trainingLoadContext = appContext,
                         // Sleep & Rest test mode (Test Centre E5): when the SLEEP domain is on, route the
@@ -1273,6 +1276,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 useExperimentalSleepWakeA = PuffinExperiment.from(appContext).experimentalSleepWakeA,
                 useExperimentalTrainingLoad = PuffinExperiment.from(appContext).experimentalTrainingLoad,
                 useExperimentalMuscularLoad = PuffinExperiment.from(appContext).experimentalMuscularLoad,
+                useExperimentalActivityEnergy = PuffinExperiment.from(appContext).experimentalActivityEnergy,
+                bodyMetricsSaved = NoopPrefs.of(appContext)
+                    .getBoolean(UserProfileCompleteness.BODY_METRICS_SAVED_KEY, false),
                 trimpMethod = TrimpMethodPrefs.preference(appContext),
                 trainingLoadContext = appContext,
             )

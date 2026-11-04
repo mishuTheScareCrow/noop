@@ -1,5 +1,6 @@
 package com.noop.analytics
 
+import com.noop.data.ActivityDayRow
 import com.noop.data.DailyMetric
 import com.noop.data.MetricSeriesRow
 import com.noop.data.SleepSession
@@ -175,6 +176,8 @@ object IntelligenceEngine {
         useExperimentalSleepWakeA: Boolean = false,
         useExperimentalTrainingLoad: Boolean = false,
         useExperimentalMuscularLoad: Boolean = false,
+        useExperimentalActivityEnergy: Boolean = false,
+        bodyMetricsSaved: Boolean = false,
         trimpMethod: TrimpMethodPreference = TrimpMethodPreference.EDWARDS,
         trainingLoadContext: android.content.Context? = null,
         // Sleep & Rest test-mode trace sink (Test Centre E5). The analytics layer is Context-free, so the
@@ -217,19 +220,19 @@ object IntelligenceEngine {
             val (out, healed) = analyzeRecentOnCpu(repo, profile, maxDays, importedDeviceId, maxHROverride,
                 nowSeconds, ownerSource, manualStepCoefficient, persistStepsCalibration, baselineEpoch,
                 recoveryEpoch, diag, useExperimentalSleepV2, useExperimentalSleepWakeA,
-                useExperimentalTrainingLoad, useExperimentalMuscularLoad, trimpMethod, trainingLoadContext,
+                useExperimentalTrainingLoad, useExperimentalMuscularLoad,
+                useExperimentalActivityEnergy, bodyMetricsSaved,
+                trimpMethod, trainingLoadContext,
                 sleepTraceSink, recoveryTraceSink, stepsTraceSink,
                 universalSink, workoutsTraceSink)
             if (healed == 0) out
-            // #899 heal re-pass: the pass above deleted overlapping duplicate sleep sessions AFTER its days
-            // were scored, and the read-side dedup those days consumed had no bank-recency witness (the fresh
-            // detections weren't banked yet), so its survivor can differ from the heal's. ONE bounded re-pass
-            // re-scores the window against the cleaned store; its own heal then finds nothing (the duplicates
-            // are gone), so this can never loop. Mirrors the Swift pendingForcedRescore re-arm.
+            // #899 heal re-pass:
             else analyzeRecentOnCpu(repo, profile, maxDays, importedDeviceId, maxHROverride,
                 nowSeconds, ownerSource, manualStepCoefficient, persistStepsCalibration, baselineEpoch,
                 recoveryEpoch, diag, useExperimentalSleepV2, useExperimentalSleepWakeA,
-                useExperimentalTrainingLoad, useExperimentalMuscularLoad, trimpMethod, trainingLoadContext,
+                useExperimentalTrainingLoad, useExperimentalMuscularLoad,
+                useExperimentalActivityEnergy, bodyMetricsSaved,
+                trimpMethod, trainingLoadContext,
                 sleepTraceSink, recoveryTraceSink, stepsTraceSink,
                 universalSink, workoutsTraceSink).first
         }
@@ -295,6 +298,8 @@ object IntelligenceEngine {
         useExperimentalSleepWakeA: Boolean = false,
         useExperimentalTrainingLoad: Boolean = false,
         useExperimentalMuscularLoad: Boolean = false,
+        useExperimentalActivityEnergy: Boolean = false,
+        bodyMetricsSaved: Boolean = false,
         trimpMethod: TrimpMethodPreference = TrimpMethodPreference.EDWARDS,
         trainingLoadContext: android.content.Context? = null,
         // Sleep & Rest test-mode trace sink (Test Centre E5). null = byte-identical default; when non-null
@@ -421,6 +426,7 @@ object IntelligenceEngine {
             ?: AdaptiveHRMaxState()
         var tlLoadState = BanisterFitnessFatigue.LoadState()
         val tlWork = mutableListOf<Triple<String, List<HrSample>, List<GravitySample>>>()
+        val actWork = mutableListOf<ActivityComputerInput>()
 
         for (offset in 0 until maxDays) {
             val dayStart = nowLocalMidnight - offset * SECONDS_PER_DAY
@@ -556,6 +562,37 @@ object IntelligenceEngine {
             if (useExperimentalTrainingLoad && trainingLoadContext != null) {
                 tlWork.add(Triple(day, dayHr, if (dayGrav.isEmpty()) grav else dayGrav))
             }
+            if (useExperimentalActivityEnergy) {
+                val gravFor = if (dayGrav.isEmpty()) grav else dayGrav
+                val motion = StepsEstimateEngine.dayMotionIntensity(gravFor)
+                var estSteps: Int? = null
+                var estQ = 0.0
+                if (motion > StepsEstimateEngine.MIN_MOTION_FOR_FIT) {
+                    StepsEstimateEngine.calibrate(emptyList(), manualStepCoefficient)?.let { cal ->
+                        estSteps = StepsEstimateEngine.estimate(motion, cal)
+                        estQ = cal.confidence
+                    }
+                }
+                val pa = FitnessAgeEngine.physicalActivityIndexFromStrain(
+                    activeDaysPerWeek = min(7, res.daily.exerciseCount ?: 0),
+                    meanActiveStrain = res.strain ?: 0.0,
+                )
+                actWork.add(
+                    ActivityComputerInput(
+                        day = day,
+                        hr = dayHr,
+                        gravity = gravFor,
+                        steps = daySteps,
+                        profile = profile,
+                        bodyMetricsSaved = bodyMetricsSaved,
+                        restingHR = res.daily.restingHr?.toDouble() ?: StrainScorer.defaultRestingHR,
+                        hrMaxOverride = maxHROverride?.roundToInt() ?: 0,
+                        motionEstimateSteps = estSteps,
+                        motionEstimateQuality = estQ,
+                        paIndex = pa,
+                    ),
+                )
+            }
 
             // Steps test mode: emit the 5/MG raw-counter trace for this day (cumulative @57 series +
             // wrap-aware deltas + dropped deltas), tagged .steps. Only when the mode is on (the sink is
@@ -652,6 +689,37 @@ object IntelligenceEngine {
                 cmp.lines.forEach { diag(it) }
             }
             AdaptiveHRMaxStateStore.save(trainingLoadContext, tlHrMaxState, computedId)
+        }
+
+        if (useExperimentalActivityEnergy) {
+            for (input in actWork.sortedBy { it.day }) {
+                val cmp = ActivityShadow.run(input)
+                cmp.result?.let { r ->
+                    repo.upsertActivityDay(
+                        ActivityDayRow(
+                            deviceId = computedId,
+                            day = r.day,
+                            steps = r.steps,
+                            stepsSource = r.stepsSource,
+                            stepsQuality = r.stepsQuality,
+                            cadenceSpm = r.cadenceSpm,
+                            cadenceQuality = r.cadenceQuality,
+                            activeKcalShadow = r.activeKcalShadow,
+                            bmrKcalShadow = r.bmrKcalShadow,
+                            energyQuality = r.energyQuality,
+                            energyMethod = r.energyMethod,
+                            vo2maxShadow = r.vo2maxShadow,
+                            vo2maxSource = r.vo2maxSource,
+                            fitnessAgeShadow = r.fitnessAgeShadow,
+                            workoutsJson = "[]",
+                            aggregateQuality = r.aggregateQuality,
+                            algoVersion = r.algoVersion,
+                            updatedAt = System.currentTimeMillis() / 1000L,
+                        ),
+                    )
+                }
+                cmp.lines.forEach { diag(it) }
+            }
         }
 
         // ── Seed the baseline from the UNION of imported nightly history + the nightly

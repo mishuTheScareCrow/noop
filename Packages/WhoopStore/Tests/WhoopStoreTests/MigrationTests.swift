@@ -40,7 +40,7 @@ final class MigrationTests: XCTestCase {
             let cols = try await store.columnNamesForTest(table: table)
             XCTAssertTrue(cols.contains("synced"), "\(table) missing synced column")
         }
-        XCTAssertEqual(WhoopStoreInfo.schemaVersion, 27)
+        XCTAssertEqual(WhoopStoreInfo.schemaVersion, 28)
     }
 
     /// v13 adds the `userEdited` flag to sleepSession (user-corrected wake times survive re-sync).
@@ -76,7 +76,7 @@ final class MigrationTests: XCTestCase {
         XCTAssertTrue(tables.contains("syncTombstone"))
         XCTAssertTrue(tables.contains("hrBucket"))
         XCTAssertTrue(tables.contains("signalQualityWindow"))
-        XCTAssertEqual(WhoopStoreInfo.schemaVersion, 27)
+        XCTAssertEqual(WhoopStoreInfo.schemaVersion, 28)
     }
 
     func testV25AddsSignalQualityWindowTable() async throws {
@@ -99,7 +99,7 @@ final class MigrationTests: XCTestCase {
         }
         let pk = try await store.primaryKeyColumns("nightlyMetric")
         XCTAssertEqual(pk, ["deviceId", "day"])
-        XCTAssertEqual(WhoopStoreInfo.schemaVersion, 27)
+        XCTAssertEqual(WhoopStoreInfo.schemaVersion, 28)
     }
 
     func testV27AddsTrainingLoadDayTable() async throws {
@@ -112,6 +112,18 @@ final class MigrationTests: XCTestCase {
         }
         let pk = try await store.primaryKeyColumns("trainingLoadDay")
         XCTAssertEqual(pk, ["deviceId", "day"])
-        XCTAssertEqual(WhoopStoreInfo.schemaVersion, 27)
+        XCTAssertEqual(WhoopStoreInfo.schemaVersion, 28)
+    }
+
+    func testV28AddsActivityDayTable() async throws {
+        let store = try await WhoopStore.inMemory()
+        let tables = try await store.tableNames()
+        XCTAssertTrue(tables.contains("activityDay"))
+        let cols = try await store.columnNamesForTest(table: "activityDay")
+        for c in ["deviceId", "day", "stepsQuality", "workoutsJson", "algoVersion", "energyMethod"] {
+            XCTAssertTrue(cols.contains(c), "activityDay missing \(c)")
+        }
+        let pk = try await store.primaryKeyColumns("activityDay")
+        XCTAssertEqual(pk, ["deviceId", "day"])
     }
 }

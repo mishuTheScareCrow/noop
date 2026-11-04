@@ -1,6 +1,7 @@
 import Foundation
 import Combine
 import SwiftUI
+import StrandAnalytics
 
 /// User profile (age/sex/body metrics/HR-max) persisted in UserDefaults.
 /// Powers HR zones, calories and recovery baselines.
@@ -21,6 +22,13 @@ final class ProfileStore: ObservableObject {
     @Published var stepTicksPerStep: Double {
         didSet { d.set(min(max(stepTicksPerStep, 0.5), 30.0), forKey: K.stepScale) }
     }
+    /// Set when the user saves body metrics in Settings; required for shadow Keytel energy estimates.
+    @Published var bodyMetricsSaved: Bool {
+        didSet { d.set(bodyMetricsSaved, forKey: K.bodyMetricsSaved) }
+    }
+
+    /// Call when the user confirms age/sex/weight/height in Settings.
+    func markBodyMetricsSaved() { bodyMetricsSaved = true }
 
     // ── Steps ESTIMATE calibration (WHOOP 4.0; StepsEstimateEngine) ─────────────────────────────
     // Written by IntelligenceEngine each analytics pass from the auto-fit against phone steps, and
@@ -55,6 +63,7 @@ final class ProfileStore: ObservableObject {
         static let age = "profile.age", sex = "profile.sex", weight = "profile.weightKg"
         static let height = "profile.heightCm", hrMax = "profile.hrMaxOverride"
         static let stepScale = "profile.stepTicksPerStep"
+        static let bodyMetricsSaved = UserProfileCompleteness.bodyMetricsSavedKey
         static let waist = "profile.waistCm"
         static let stepsCoeff = "profile.stepsCalibrationCoefficient"
         static let stepsSampleDays = "profile.stepsCalibrationSampleDays"
@@ -72,6 +81,7 @@ final class ProfileStore: ObservableObject {
         waistCm = d.object(forKey: K.waist) as? Double ?? 0
         hrMaxOverride = d.object(forKey: K.hrMax) as? Int ?? 0
         stepTicksPerStep = min(max(d.object(forKey: K.stepScale) as? Double ?? 1.0, 0.5), 30.0)
+        bodyMetricsSaved = d.bool(forKey: K.bodyMetricsSaved)
         stepsCalibrationCoefficient = d.object(forKey: K.stepsCoeff) as? Double ?? 0
         stepsCalibrationSampleDays = d.object(forKey: K.stepsSampleDays) as? Int ?? 0
         stepsCalibrationConfidence = d.object(forKey: K.stepsConfidence) as? Double ?? 0
