@@ -7,6 +7,7 @@ import UIKit
 import UniformTypeIdentifiers
 import WhoopStore
 import StrandImport
+import StrandAnalytics
 
 /// Settings → Backup & restore → "Export CSV…": serialize the merged "my-whoop" ∪ "my-whoop-noop"
 /// history (imported wins per day — exactly what the dashboards show; Apple Health rows are
@@ -112,6 +113,20 @@ enum CsvExport {
                 let workouts = (impWorkouts + compWorkouts)
                     .filter { seenWorkouts.insert("\($0.startTs)|\($0.sport)").inserted }
 
+                let compOnly = computed.sorted { $0.day < $1.day }
+                var compSeries: [String: [MetricPoint]] = [:]
+                if let noopPoints = sidecar[computedId] {
+                    for p in noopPoints {
+                        compSeries[p.key, default: []].append(p)
+                    }
+                }
+                let includeCycle = ExportPrivacyFilter.shouldIncludeCycleData()
+                let metricRows = ComputedMetricsExport.rows(computedDays: compOnly,
+                                                            computedDeviceId: computedId,
+                                                            seriesByKey: compSeries,
+                                                            includeCyclePrivate: includeCycle)
+                let computedCsv = ComputedMetricsExport.csv(metricRows)
+
                 let entries: [(name: String, data: Data)] = [
                     ("physiological_cycles.csv",
                      Data(WhoopCsvExporter.cyclesCSV(days: days, series: series, sourceByDay: sourceByDay).utf8)),
@@ -125,6 +140,7 @@ enum CsvExport {
                     ("workouts.csv",
                      Data(WhoopCsvExporter.workoutsCSV(workouts, sourceLabel: { workoutSource($0, computedId: computedId) }).utf8)),
                     ("journal_entries.csv", Data(WhoopCsvExporter.journalCSV(journal).utf8)),
+                    ("computed_metrics.csv", Data(computedCsv.utf8)),
                     ("noop_metric_series.json", WhoopCsvExporter.metricSeriesJSON(sidecar)),
                 ]
                 // Deflate to a temp path off main; the cheap atomic swap into the user's chosen destination

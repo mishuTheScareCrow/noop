@@ -1663,6 +1663,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             withContext(Dispatchers.IO) {
                 runCatching { HealthConnectWriter.write(appContext, repository) }
+                    .onSuccess { NoopPrefs.setHcWriteLastError(appContext, null) }
+                    .onFailure {
+                        NoopPrefs.setHcWriteLastError(appContext, it.message ?: "Writeback failed")
+                    }
             }
         }
     }

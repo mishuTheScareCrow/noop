@@ -554,6 +554,17 @@ fun DataSourcesScreen(vm: AppViewModel) {
                         },
                     )
                 }
+                val hcWriteErr = remember { mutableStateOf(NoopPrefs.hcWriteLastError(context)) }
+                LaunchedEffect(hcWriteback) {
+                    hcWriteErr.value = NoopPrefs.hcWriteLastError(context)
+                }
+                hcWriteErr.value?.let { err ->
+                    Text(
+                        "Last writeback: $err",
+                        style = NoopType.footnote,
+                        color = Palette.statusWarning,
+                    )
+                }
             } else {
                 RoadmapNote("Health Connect isn't set up on this device. Install it from Google Play, then return here to import.")
             }

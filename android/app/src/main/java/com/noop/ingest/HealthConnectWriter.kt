@@ -43,7 +43,8 @@ import kotlin.reflect.KClass
  */
 object HealthConnectWriter {
 
-    /** How far back to write. Recomputation only ever touches recent nights; 60 days is generous. */
+    /// Write the last [WINDOW_DAYS] of computed metrics. Android uses 60 days; iOS HealthKit writeback
+    /// uses 14 days ([HealthKitBridge.writeBack]) — intentional platform window difference, same metric set.
     private const val WINDOW_DAYS = 60L
 
     private val WRITE_RECORDS: List<KClass<out Record>> = listOf(

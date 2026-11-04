@@ -149,4 +149,20 @@ final class EffectRankerTests: XCTestCase {
                              effect: e, confidence: .building)
         XCTAssertTrue(r.sentence().hasSuffix("(next morning)."))
     }
+
+    func testForDisplayFiltersBelowDisplayGate() {
+        var outcome: [String: Double] = [:]
+        var behaviorDays: Set<String> = []
+        for i in 0..<20 {
+            let day = String(format: "2026-06-%02d", 1 + i)
+            outcome[day] = behaviorDays.contains(day) ? 40.0 : 70.0
+            if i % 2 == 0 { behaviorDays.insert(day) }
+        }
+        let all = EffectRanker.rank(behaviors: ["Coffee": behaviorDays],
+                                    outcomeByDay: outcome, outcome: "Charge", forDisplay: false)
+        let shown = EffectRanker.rank(behaviors: ["Coffee": behaviorDays],
+                                      outcomeByDay: outcome, outcome: "Charge", forDisplay: true)
+        XCTAssertFalse(all.isEmpty)
+        XCTAssertTrue(shown.isEmpty || shown.allSatisfy(\.displayable))
+    }
 }

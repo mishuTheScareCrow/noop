@@ -47,14 +47,27 @@ public struct RankedEffect: Equatable, Sendable {
     public let effect: BehaviorEffect
     /// Per-result certainty tier from the smaller group's size at the chosen lag.
     public let confidence: ScoreConfidence
+    /// Bootstrap 95% CI on mean difference (with − without), when computable.
+    public let deltaCI: BehaviorImpactStats.DeltaCI?
+    /// Spearman ρ between behaviour indicator and outcome at this lag alignment.
+    public let spearman: BehaviorImpactStats.SpearmanResult?
 
     public init(behavior: String, outcome: String, lag: Int,
-                effect: BehaviorEffect, confidence: ScoreConfidence) {
+                effect: BehaviorEffect, confidence: ScoreConfidence,
+                deltaCI: BehaviorImpactStats.DeltaCI? = nil,
+                spearman: BehaviorImpactStats.SpearmanResult? = nil) {
         self.behavior = behavior
         self.outcome = outcome
         self.lag = lag
         self.effect = effect
         self.confidence = confidence
+        self.deltaCI = deltaCI
+        self.spearman = spearman
+    }
+
+    /// True when both groups meet the Insights UI sample floor.
+    public var displayable: Bool {
+        BehaviorImpactStats.meetsDisplayGate(nWith: effect.nWith, nWithout: effect.nWithout)
     }
 
     /// Plain-English lead/lag chip text, e.g. "same day" / "next morning" / "2 mornings later".
@@ -105,13 +118,15 @@ public enum EffectRanker {
     ///   computable lag are dropped.
     public static func rank(behaviors: [String: Set<String>],
                             outcomeByDay: [String: Double],
-                            outcome: String) -> [RankedEffect] {
+                            outcome: String,
+                            forDisplay: Bool = false) -> [RankedEffect] {
         var rows: [RankedEffect] = []
         // Sort behaviour names so the build order is deterministic regardless of dict order.
         for name in behaviors.keys.sorted() {
             let days = behaviors[name]!
             if let row = bestLag(behaviorDays: days, outcomeByDay: outcomeByDay,
                                  behavior: name, outcome: outcome) {
+                if forDisplay, !row.displayable { continue }
                 rows.append(row)
             }
         }
@@ -147,8 +162,19 @@ public enum EffectRanker {
         }
         guard let chosen = best else { return nil }
         let pairs = Swift.min(chosen.effect.nWith, chosen.effect.nWithout)
+        let shifted = shiftedOutcome(outcomeByDay, byLag: chosen.lag)
+        var withVals: [Double] = []
+        var withoutVals: [Double] = []
+        for (day, value) in shifted {
+            if behaviorDays.contains(day) { withVals.append(value) }
+            else { withoutVals.append(value) }
+        }
+        let ci = BehaviorImpactStats.bootstrapDeltaCI(with: withVals, without: withoutVals)
+        let spear = BehaviorImpactStats.spearmanBehaviorOutcome(behaviorDays: behaviorDays,
+                                                                outcomeByDay: shifted)
         return RankedEffect(behavior: behavior, outcome: outcome, lag: chosen.lag,
-                            effect: chosen.effect, confidence: confidence(forPairs: pairs))
+                            effect: chosen.effect, confidence: confidence(forPairs: pairs),
+                            deltaCI: ci, spearman: spear)
     }
 
     // MARK: - Lag alignment

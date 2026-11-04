@@ -119,22 +119,6 @@ private enum class Outcome(
 
 // MARK: - Computed shapes (plain data, no analytics package dependency)
 
-/** One behaviour's effect on the selected outcome: with/without means, counts,
- *  Cohen's d and a crude significance flag. */
-private data class BehaviorEffect(
-    val behavior: String,
-    val meanWith: Double,
-    val meanWithout: Double,
-    val nWith: Int,
-    val nWithout: Int,
-    val cohensD: Double,
-) {
-    val delta: Double get() = meanWith - meanWithout
-    /** Crude significance: a non-trivial effect with enough days on both sides.
-     *  Honest stand-in for a t-test, |d| ≥ 0.5 ("moderate") with ≥3 days each side. */
-    val significant: Boolean get() = abs(cohensD) >= 0.5 && nWith >= 3 && nWithout >= 3
-}
-
 /** A curated metric relationship plus its computed Pearson correlation. */
 private data class Relationship(
     val id: String,
@@ -170,8 +154,8 @@ private data class InsightModel(
  * Insights, behaviour effects + metric relationships over cached history.
  *
  * Loads the journal (all days) and the per-day outcome series from `vm.recentDays`,
- * then presents the ranked behaviour effects for the selected outcome and the curated
- * Pearson relationships. Empty/sparse states explain what's missing rather than faking
+ * then presents curated Pearson relationships. Lag-aware behaviour ranking lives in
+ * Insights Hub (`EffectRanker`). Empty/sparse states explain what's missing rather than faking
  * numbers, matching the macOS data-display contract.
  */
 @Composable
@@ -267,9 +251,6 @@ fun InsightsScreen(vm: AppViewModel, onOpenInsightsHub: () -> Unit = {}) {
         journalLoaded = true
     }
 
-    // Selected outcome metric for the behaviour-effects half.
-    var outcome by remember { mutableStateOf(Outcome.Recovery) }
-
     // --- Personal-experiment state (LOCAL ONLY, SharedPreferences, parity with the
     //     Swift @AppStorage keys). `experimentSeq` bumps after a save so the snapshot
     //     and compliance refresh immediately, matching the journal card's pattern. ---
@@ -284,8 +265,6 @@ fun InsightsScreen(vm: AppViewModel, onOpenInsightsHub: () -> Unit = {}) {
     // recomputed only when `days` changes (not on every recomposition).
     val model = remember(days, behaviours, numericJournalSeries) { buildModel(days, behaviours, numericJournalSeries) }
 
-    // Ranked behaviour effects for the current outcome (recomputed when outcome/data change).
-    val ranked = remember(model, outcome) { rankEffects(model, outcome) }
     // Curated relationships (independent of the selected outcome).
     val relationships = remember(model) { computeRelationships(model) }
 
@@ -490,12 +469,6 @@ fun InsightsScreen(vm: AppViewModel, onOpenInsightsHub: () -> Unit = {}) {
                 body = "Log behaviours above. After a few days of answers, NOOP ranks how each " +
                     "one moves your recovery, HRV and sleep. Importing a WHOOP export (which " +
                     "includes its journal) backfills history instantly.",
-            )
-        } else {
-            BehaviourSection(
-                outcome = outcome,
-                onOutcome = { outcome = it },
-                ranked = ranked,
             )
         }
         }
@@ -708,153 +681,6 @@ private fun ActivityCostCard(cost: com.noop.analytics.ActivityCost) {
                     value = "${cost.n}",
                     caption = if (solid) "solid" else "building",
                     accent = Palette.textPrimary,
-                )
-            }
-        }
-    }
-}
-
-// MARK: - Behaviour effects section
-
-@Composable
-private fun BehaviourSection(
-    outcome: Outcome,
-    onOutcome: (Outcome) -> Unit,
-    ranked: List<BehaviorEffect>,
-) {
-    Column(verticalArrangement = Arrangement.spacedBy(Metrics.gap)) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Box(modifier = Modifier.weight(1f)) {
-                SectionHeader(
-                    "Behaviour Effects",
-                    overline = "What moves your ${outcome.outcomeName.lowercase(Locale.US)}",
-                )
-            }
-            SegmentedPillControl(
-                items = Outcome.entries.toList(),
-                selection = outcome,
-                label = { it.label },
-                onSelect = onOutcome,
-            )
-        }
-
-        if (ranked.isEmpty()) {
-            NoopCard {
-                Text(
-                    "Not enough overlap between your journal answers and " +
-                        "${outcome.outcomeName.lowercase(Locale.US)} to measure an effect yet. " +
-                        "Keep logging. Effects need days both with and without each behaviour.",
-                    style = NoopType.subhead,
-                    color = Palette.textTertiary,
-                )
-            }
-        } else {
-            // Fade + rise the ranked cards in sequence (mirrors iOS .staggeredAppear(index:)).
-            ranked.forEachIndexed { i, e ->
-                Box(modifier = Modifier.staggeredAppear(i)) { EffectCard(e, outcome) }
-            }
-        }
-    }
-}
-
-/** One behaviour-effect card: sentence + with/without StatTiles + significance pill. */
-@Composable
-private fun EffectCard(e: BehaviorEffect, outcome: Outcome) {
-    // Sign-aware tint: did this behaviour move the outcome the GOOD way?
-    val movedGood: Boolean? = when {
-        e.delta == 0.0 -> null
-        else -> (e.delta > 0) == outcome.higherIsBetter
-    }
-    val tone: StrandTone = when (movedGood) {
-        null -> StrandTone.Neutral
-        true -> StrandTone.Positive
-        false -> if (e.significant) StrandTone.Critical else StrandTone.Warning
-    }
-    val tintColor = tone.color
-    val arrow = if (e.delta > 0) "↑" else if (e.delta < 0) "↓" else "→"
-    val deltaText = "$arrow ${String.format(Locale.US, "%.1f", abs(e.delta))}"
-    val sentence = effectSentence(e, outcome)
-
-    // The card wash reads as the OUTCOME's colour world (so the whole Behaviour Effects
-    // section sits in one world), while the dot / StatTile accents stay sign-aware.
-    NoopCard(tint = outcome.domain.color) {
-        Column(verticalArrangement = Arrangement.spacedBy(Metrics.gap)) {
-
-            // Header: behaviour name (tinted dot) + significance pill.
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Row(
-                    modifier = Modifier.weight(1f),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(8.dp)
-                            .clip(CircleShape)
-                            .drawBehind { drawCircle(tintColor) },
-                    )
-                    Text(
-                        e.behavior,
-                        style = NoopType.headline,
-                        color = Palette.textPrimary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                StatePill(
-                    if (e.significant) "SIGNIFICANT" else "EXPLORATORY",
-                    tone = if (e.significant) StrandTone.Positive else StrandTone.Neutral,
-                    showsDot = false,
-                )
-            }
-
-            // Plain-English sentence.
-            Text(sentence, style = NoopType.body, color = Palette.textSecondary)
-
-            // With / without means as uniform StatTiles.
-            Row(horizontalArrangement = Arrangement.spacedBy(Metrics.gap)) {
-                StatTile(
-                    modifier = Modifier.weight(1f),
-                    label = "With",
-                    value = outcome.format(e.meanWith),
-                    caption = "n = ${e.nWith}",
-                    accent = tintColor,
-                    delta = deltaText,
-                    deltaColor = tintColor,
-                )
-                StatTile(
-                    modifier = Modifier.weight(1f),
-                    label = "Without",
-                    value = outcome.format(e.meanWithout),
-                    caption = "n = ${e.nWithout}",
-                    accent = Palette.textPrimary,
-                )
-            }
-
-            HorizontalDivider(color = Palette.hairline)
-
-            // Effect-size footer: Cohen's d + magnitude word.
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Overline("Effect size", modifier = Modifier.weight(1f))
-                Text(
-                    String.format(Locale.US, "d = %.2f", e.cohensD),
-                    style = NoopType.captionNumber,
-                    color = tintColor,
-                )
-                Spacer(Modifier.width(6.dp))
-                Text(
-                    effectMagnitudeWord(e.cohensD),
-                    style = NoopType.caption,
-                    color = Palette.textTertiary,
                 )
             }
         }
@@ -1581,34 +1407,6 @@ private fun buildModel(
     return InsightModel(behaviours, outcomeByDay, seriesByOutcome, numericJournalSeries)
 }
 
-/** Rank behaviour effects for one outcome by |Cohen's d|, significant first. */
-private fun rankEffects(model: InsightModel, outcome: Outcome): List<BehaviorEffect> {
-    val outcomeDays = model.outcomeByDay[outcome] ?: emptyMap()
-    if (outcomeDays.isEmpty()) return emptyList()
-
-    val effects = model.behaviours.mapNotNull { (behaviour, yesDays) ->
-        val with = mutableListOf<Double>()
-        val without = mutableListOf<Double>()
-        for ((day, value) in outcomeDays) {
-            if (day in yesDays) with.add(value) else without.add(value)
-        }
-        // Need both groups to compare; require ≥2 each so a mean/SD is meaningful.
-        if (with.size < 2 || without.size < 2) return@mapNotNull null
-        BehaviorEffect(
-            behavior = behaviour,
-            meanWith = with.average(),
-            meanWithout = without.average(),
-            nWith = with.size,
-            nWithout = without.size,
-            cohensD = cohensD(with, without),
-        )
-    }
-    return effects.sortedWith(
-        compareByDescending<BehaviorEffect> { it.significant }
-            .thenByDescending { abs(it.cohensD) },
-    )
-}
-
 /** The curated metric relationships, computed via Pearson r over aligned day pairs. */
 private fun computeRelationships(model: InsightModel): List<Relationship> {
     fun series(o: Outcome) = model.seriesByOutcome[o] ?: emptyList()
@@ -1648,27 +1446,6 @@ private fun computeRelationships(model: InsightModel): List<Relationship> {
     }
 
     return out
-}
-
-// MARK: - Statistics (pooled-SD Cohen's d, Pearson r)
-
-/** Cohen's d using pooled standard deviation. 0 when either side lacks spread. */
-private fun cohensD(a: List<Double>, b: List<Double>): Double {
-    if (a.size < 2 || b.size < 2) return 0.0
-    val ma = a.average()
-    val mb = b.average()
-    val va = variance(a, ma)
-    val vb = variance(b, mb)
-    val pooled = sqrt(((a.size - 1) * va + (b.size - 1) * vb) / (a.size + b.size - 2).toDouble())
-    if (pooled <= 0.0 || !pooled.isFinite()) return 0.0
-    return (ma - mb) / pooled
-}
-
-/** Sample variance (n-1 denominator) about a known mean. */
-private fun variance(xs: List<Double>, mean: Double): Double {
-    if (xs.size < 2) return 0.0
-    val ss = xs.sumOf { val d = it - mean; d * d }
-    return ss / (xs.size - 1).toDouble()
 }
 
 /** Pearson r over two (day,value) series aligned on shared days. Returns (r, n) or
@@ -1719,32 +1496,6 @@ private fun significanceThreshold(n: Int): Double =
     if (n < 4) 1.1 else (2.0 / sqrt(n.toDouble())).coerceAtMost(1.0)
 
 // MARK: - Text + colour helpers
-
-private fun effectSentence(e: BehaviorEffect, outcome: Outcome): String {
-    val dir = when {
-        e.delta > 0 -> "higher"
-        e.delta < 0 -> "lower"
-        else -> "no different"
-    }
-    val name = outcome.outcomeName.lowercase(Locale.US)
-    if (e.delta == 0.0) {
-        return "On days you logged ${e.behavior.lowercase(Locale.US)}, your $name was no different."
-    }
-    val withStr = outcome.format(e.meanWith)
-    val withoutStr = outcome.format(e.meanWithout)
-    return "On days you logged ${e.behavior.lowercase(Locale.US)}, your $name averaged " +
-        "$withStr, $dir than the $withoutStr on days you didn't."
-}
-
-private fun effectMagnitudeWord(d: Double): String {
-    val m = abs(d)
-    return when {
-        m < 0.2 -> "negligible"
-        m < 0.5 -> "small"
-        m < 0.8 -> "moderate"
-        else -> "large"
-    }
-}
 
 private fun strengthWord(r: Double): String {
     val m = abs(r)

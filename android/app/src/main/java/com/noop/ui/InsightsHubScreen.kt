@@ -256,6 +256,25 @@ private fun MoverCard(r: RankedEffect, outcome: InsightsOutcome) {
                 Spacer(Modifier.width(6.dp))
                 Text(effectMagnitudeWord(e.cohensD), style = NoopType.caption, color = Palette.textTertiary)
             }
+            r.deltaCI?.let { ci ->
+                Text(
+                    String.format(
+                        Locale.US,
+                        "Δ 95%% CI [%.1f, %.1f] (association, not cause)",
+                        ci.low,
+                        ci.high,
+                    ),
+                    style = NoopType.caption,
+                    color = Palette.textTertiary,
+                )
+            }
+            r.spearman?.let { sp ->
+                Text(
+                    String.format(Locale.US, "Spearman ρ = %.2f (n = %d)", sp.rho, sp.n),
+                    style = NoopType.caption,
+                    color = Palette.textTertiary,
+                )
+            }
         }
     }
 }
@@ -622,7 +641,12 @@ internal class InsightsHubViewModel {
     fun rankFor(snapshot: Snapshot, outcome: InsightsOutcome): List<RankedEffect> {
         if (!snapshot.loaded) return emptyList()
         val outcomeDays = snapshot.outcomeByKey[outcome.key] ?: emptyMap()
-        return EffectRanker.rank(snapshot.behaviours, outcomeDays, outcome.outcomeName)
+        return EffectRanker.rank(
+            snapshot.behaviours,
+            outcomeDays,
+            outcome.outcomeName,
+            forDisplay = true,
+        )
     }
 }
 

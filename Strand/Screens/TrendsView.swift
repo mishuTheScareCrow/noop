@@ -261,14 +261,16 @@ struct TrendsView: View {
                             .staggeredAppear(index: 1)
                         rangeBar(recovery: recovery)
                             .staggeredAppear(index: 2)
-                        heroRecovery(recovery: recovery)
+                        trendAnalyticsSection(recovery: recovery)
                             .staggeredAppear(index: 3)
-                        smallMultiples(hrv: hrv, rhr: rhr, strain: strain)
+                        heroRecovery(recovery: recovery)
                             .staggeredAppear(index: 4)
-                        yearStrip
+                        smallMultiples(hrv: hrv, rhr: rhr, strain: strain)
                             .staggeredAppear(index: 5)
-                        exportReportRow
+                        yearStrip
                             .staggeredAppear(index: 6)
+                        exportReportRow
+                            .staggeredAppear(index: 7)
                     }
                 }
             }
@@ -520,6 +522,79 @@ struct TrendsView: View {
         }
     }
 
+    // MARK: Trend summaries (7 / 30 / 90) + estimate forecast
+
+    /// Charge series keyed by day for trend analytics.
+    private var chargeByDay: [String: Double] {
+        Dictionary(uniqueKeysWithValues: repo.days.compactMap { d in
+            d.recovery.map { (d.day, $0) }
+        })
+    }
+
+    @ViewBuilder
+    private func trendAnalyticsSection(recovery: ResolvedMetric) -> some View {
+        let _ = recovery
+        let summary = TrendSummaryEngine.summarize(valuesByDay: chargeByDay)
+        let forecast = TimeSeriesForecast.oneStep(valuesByDay: chargeByDay)
+
+        VStack(alignment: .leading, spacing: NoopMetrics.gap) {
+            SectionHeader("Trend summary", overline: "Charge · trailing windows")
+            NoopCard(tint: StrandPalette.chargeColor) {
+                VStack(alignment: .leading, spacing: NoopMetrics.gap) {
+                    ForEach(summary.windows, id: \.windowDays) { w in
+                        if w.quality >= 0.5 {
+                            HStack(alignment: .firstTextBaseline) {
+                                Text("\(w.windowDays)d")
+                                    .font(StrandFont.captionNumber)
+                                    .foregroundStyle(StrandPalette.textPrimary)
+                                    .frame(width: 36, alignment: .leading)
+                                Text(String(format: "avg %.0f · slope %+.2f/d",
+                                            w.mean, w.slopePerDay))
+                                    .font(StrandFont.subhead)
+                                    .foregroundStyle(StrandPalette.textSecondary)
+                                Spacer(minLength: 8)
+                                if let pct = w.pctChangeVsPrior {
+                                    Text(String(format: "%+.0f%%", pct))
+                                        .font(StrandFont.captionNumber)
+                                        .foregroundStyle(StrandPalette.textTertiary)
+                                }
+                            }
+                            Text("Best \(w.maxDay) (\(Int(w.maxValue.rounded()))), worst \(w.minDay) (\(Int(w.minValue.rounded())))")
+                                .font(StrandFont.caption)
+                                .foregroundStyle(StrandPalette.textTertiary)
+                        }
+                    }
+                    if summary.windows.allSatisfy({ $0.quality < 0.5 }) {
+                        Text("Not enough recent Charge readings for a summary yet.")
+                            .font(StrandFont.subhead)
+                            .foregroundStyle(StrandPalette.textTertiary)
+                    }
+                }
+            }
+            if let profile = summary.weekdayProfile, profile.quality >= 0.4 {
+                NoopCard {
+                    Text("Seasonality (weekday averages over recent days) — informational pattern, not a diagnosis.")
+                        .font(StrandFont.caption)
+                        .foregroundStyle(StrandPalette.textTertiary)
+                }
+            }
+            if let est = forecast, est.quality >= 0.5 {
+                NoopCard(tint: StrandPalette.accent) {
+                    HStack {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(String(format: "Next-day estimate ≈ %.0f (%.0f–%.0f)",
+                                        est.point, est.low, est.high))
+                                .font(StrandFont.subhead)
+                                .foregroundStyle(StrandPalette.textSecondary)
+                        }
+                        Spacer()
+                        StatePill("ESTIMATE", tone: .neutral, showsDot: false)
+                    }
+                }
+            }
+        }
+    }
+
     // MARK: Hero — recovery over time
 
     @ViewBuilder
@@ -528,20 +603,28 @@ struct TrendsView: View {
         let avg = mean(pts)
         // Charge world — the WHOOP recovery value scale (red→yellow→green) drawn as a crisp flat line
         // with a bright "now" cap. No glow.
-        let card = ChartCard(
+        let table = pts.suffix(10).map { pt in
+            (Repository.localDayKey(pt.date), "\(Int(pt.value.rounded()))")
+        }
+        let summaryText: String = {
+            guard let a = avg else {
+                return String(localized: "Not enough Charge readings in this window.")
+            }
+            return String(localized: "Charge averages \(Int(a.rounded())) over \(pts.count) days in this window.")
+        }()
+        let card = AccessibleChart(
             title: "Charge",
-            // The range bar above already prints the authoritative reading-count caption;
-            // the hero only names its window so the count isn't doubled in one card height.
             subtitle: rangeSubtitle,
             trailing: avg.map { "\(Int($0.rounded()))" },
             height: NoopMetrics.chartHeight,
             tint: StrandPalette.chargeColor,
+            summary: summaryText,
+            table: table,
+            accessibilityChartDescriptor: String(localized: "Charge trend chart. \(summaryText)"),
             chart: {
                 if pts.count >= 2 {
                     glowChart(points: pts,
                               gradient: StrandPalette.recoveryGradient,
-                              // Lift the ceiling ~6% so a near-100 peak and the now-cap halo
-                              // clear the top gridline, matching the padded small multiples.
                               valueRange: 0...106,
                               tip: StrandPalette.chargeBright,
                               valueFormat: { "\(Int($0.rounded()))" },

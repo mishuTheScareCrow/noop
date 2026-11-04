@@ -1073,6 +1073,7 @@ struct SettingsView: View {
     @AppStorage("noop.liquidTodayEnabled") private var liquidTodayEnabled = true
     /// Liquid score vessels in the Today hero (default OFF — open Recovery/Strain/Sleep rings).
     @AppStorage("noop.liquidHeroVessels") private var liquidHeroVessels = false
+    @AppStorage(TrendSonificationPrefs.key) private var trendSonification = false
     private var liquidTodayCard: some View {
         SettingsSection(
             icon: "drop.fill",
@@ -1097,6 +1098,13 @@ struct SettingsView: View {
                     .tint(StrandPalette.accent)
                     .accessibilityLabel("Liquid score vessels")
                 }
+                Toggle(isOn: $trendSonification) {
+                    Text("Trend sonification (experimental)")
+                        .font(StrandFont.subhead)
+                        .foregroundStyle(StrandPalette.textPrimary)
+                }
+                .toggleStyle(.switch)
+                .tint(StrandPalette.accent)
                 Text("Replaces the Today tab with the sky dashboard. Rings are the default hero; liquid vessels are one switch away. Reads the same live data from your strap.")
                     .font(StrandFont.caption)
                     .foregroundStyle(StrandPalette.textTertiary)

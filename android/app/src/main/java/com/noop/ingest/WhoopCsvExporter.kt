@@ -7,6 +7,7 @@ import com.noop.data.JournalEntry
 import com.noop.data.MetricSeriesRow
 import com.noop.data.SleepSession
 import com.noop.data.WhoopRepository
+import com.noop.analytics.ComputedMetricsExport
 import com.noop.data.WorkoutRow
 import org.json.JSONArray
 import org.json.JSONObject
@@ -362,10 +363,15 @@ object WhoopCsvExporter {
                 }
             }
         }
+        val compOnly = repo.days(computedId)
+        val compSeries = sidecarRows.filter { it.deviceId == computedId }
+            .groupBy { it.key }
+        val includeCycle = context.getSharedPreferences("noop", Context.MODE_PRIVATE)
+            .getBoolean("healthFlags.exportIncludeCycle", false)
+        val computedCsv = ComputedMetricsExport.csv(
+            ComputedMetricsExport.rows(compOnly, compSeries, includeCycle),
+        )
 
-        // Classify a workout for the parser-ignored Source column. The on-device detected workouts
-        // carry the "-noop" device id; manual logging uses source "manual"; everything else is an
-        // imported WHOOP row.
         fun workoutSource(w: WorkoutRow): String = when {
             w.deviceId.endsWith("-noop") -> "noop (APPROXIMATE)"
             w.source == "manual" -> "manual"
@@ -383,6 +389,7 @@ object WhoopCsvExporter {
                 }.toByteArray(),
                 "workouts.csv" to workoutsCsv(workouts, ::workoutSource).toByteArray(),
                 "journal_entries.csv" to journalCsv(journal).toByteArray(),
+                "computed_metrics.csv" to computedCsv.toByteArray(),
                 "noop_metric_series.json" to metricSeriesJson(sidecarRows).toByteArray(),
             ),
         )

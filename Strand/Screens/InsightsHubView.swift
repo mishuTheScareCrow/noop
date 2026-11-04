@@ -105,9 +105,19 @@ struct InsightsHubView: View {
             return "\(arrow) \(String(format: "%.1f", abs(e.delta)))"
         }()
 
+        let a11y: String = {
+            var s = "\(r.sentence()) Cohen's d \(String(format: "%.2f", e.cohensD)). \(Self.scoreState(r.confidence).accessibilityWord)"
+            if let ci = r.deltaCI {
+                s += " Delta 95 percent confidence interval \(String(format: "%.1f", ci.low)) to \(String(format: "%.1f", ci.high))."
+            }
+            if let sp = r.spearman {
+                s += " Spearman \(String(format: "%.2f", sp.rho))."
+            }
+            return s
+        }()
+
         return NoopCard(tint: outcome.domain.color) {
             VStack(alignment: .leading, spacing: NoopMetrics.gap) {
-                // Header: behaviour name + lead/lag chip + confidence pill.
                 HStack(alignment: .firstTextBaseline) {
                     HStack(spacing: 8) {
                         Circle().fill(tintColor).frame(width: 8, height: 8)
@@ -121,13 +131,11 @@ struct InsightsHubView: View {
                     ScoreStatePill(Self.scoreState(r.confidence))
                 }
 
-                // The engine's sign-aware sentence (includes the lead/lag clause).
                 Text(r.sentence())
                     .font(StrandFont.body)
                     .foregroundStyle(StrandPalette.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
 
-                // With / without means as uniform StatTiles.
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 168), spacing: NoopMetrics.gap)],
                           alignment: .leading, spacing: NoopMetrics.gap) {
                     StatTile(label: "With",
@@ -144,7 +152,6 @@ struct InsightsHubView: View {
 
                 Divider().overlay(StrandPalette.hairline)
 
-                // Effect-size footer: Cohen's d + magnitude word.
                 HStack {
                     Text("Effect size").strandOverline()
                     Spacer()
@@ -157,11 +164,21 @@ struct InsightsHubView: View {
                             .foregroundStyle(StrandPalette.textTertiary)
                     }
                 }
+                if let ci = r.deltaCI {
+                    Text(String(format: "Δ 95%% CI [%.1f, %.1f] (association, not cause)",
+                                ci.low, ci.high))
+                        .font(StrandFont.caption)
+                        .foregroundStyle(StrandPalette.textTertiary)
+                }
+                if let sp = r.spearman {
+                    Text(String(format: "Spearman ρ = %.2f (n = %d)", sp.rho, sp.n))
+                        .font(StrandFont.caption)
+                        .foregroundStyle(StrandPalette.textTertiary)
+                }
             }
         }
         .accessibilityElement(children: .combine)
-        // One whole-string key; the args are complete sentences, never concatenated tails.
-        .accessibilityLabel(String(localized: "\(r.sentence()) Cohen's d \(String(format: "%.2f", e.cohensD)). \(Self.scoreState(r.confidence).accessibilityWord)"))
+        .accessibilityLabel(a11y)
     }
 
     // MARK: - Alcohol / caffeine dose-response
@@ -623,7 +640,8 @@ final class InsightsHubViewModel: ObservableObject {
         let outcomeDays = outcomeByKey[outcome.key] ?? [:]
         ranked = EffectRanker.rank(behaviors: behaviours,
                                    outcomeByDay: outcomeDays,
-                                   outcome: outcome.outcomeName)
+                                   outcome: outcome.outcomeName,
+                                   forDisplay: true)
     }
 
     // MARK: Static shaping helpers

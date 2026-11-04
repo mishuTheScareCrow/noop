@@ -323,6 +323,16 @@ object NoopPrefs {
         of(context).edit().putLong(KEY_HC_LAST_SYNC, epochMs).apply()
     }
 
+    /** Last Health Connect writeback error message (empty when last write succeeded). */
+    const val KEY_HC_WRITE_LAST_ERROR = "noop.hcWriteLastError"
+
+    fun hcWriteLastError(context: Context): String? =
+        of(context).getString(KEY_HC_WRITE_LAST_ERROR, null)?.takeIf { it.isNotEmpty() }
+
+    fun setHcWriteLastError(context: Context, message: String?) {
+        of(context).edit().putString(KEY_HC_WRITE_LAST_ERROR, message ?: "").apply()
+    }
+
     /** Health Connect writeback (NOOP's computed metrics → HC, for other apps). Default OFF. */
     const val KEY_HC_WRITEBACK = "noop.hcWriteback"
 

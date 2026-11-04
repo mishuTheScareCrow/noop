@@ -72,7 +72,11 @@ data class RankedEffect(
     val lag: Int,
     val effect: BehaviorEffect,
     val confidence: ScoreConfidence,
+    val deltaCI: BehaviorImpactStats.DeltaCI? = null,
+    val spearman: BehaviorImpactStats.SpearmanResult? = null,
 ) {
+    val displayable: Boolean
+        get() = BehaviorImpactStats.meetsDisplayGate(effect.nWith, effect.nWithout)
     /** Plain-English lead/lag chip text. */
     val leadLagText: String
         get() = when (lag) {
@@ -121,12 +125,14 @@ object EffectRanker {
         behaviors: Map<String, Set<String>>,
         outcomeByDay: Map<String, Double>,
         outcome: String,
+        forDisplay: Boolean = false,
     ): List<RankedEffect> {
         val rows = ArrayList<RankedEffect>()
         for (name in behaviors.keys.sorted()) {
             val days = behaviors.getValue(name)
-            val r = bestLag(days, outcomeByDay, name, outcome)
-            if (r != null) rows.add(r)
+            val r = bestLag(days, outcomeByDay, name, outcome) ?: continue
+            if (forDisplay && !r.displayable) continue
+            rows.add(r)
         }
         return sorted(rows)
     }
@@ -160,7 +166,15 @@ object EffectRanker {
         }
         val chosen = bestEffect ?: return null
         val pairs = minOf(chosen.nWith, chosen.nWithout)
-        return RankedEffect(behavior, outcome, bestLagValue, chosen, confidence(pairs))
+        val shifted = shiftedOutcome(outcomeByDay, bestLagValue)
+        val withVals = ArrayList<Double>()
+        val withoutVals = ArrayList<Double>()
+        for ((day, value) in shifted) {
+            if (day in behaviorDays) withVals.add(value) else withoutVals.add(value)
+        }
+        val ci = BehaviorImpactStats.bootstrapDeltaCI(withVals, withoutVals)
+        val spear = BehaviorImpactStats.spearmanBehaviorOutcome(behaviorDays, shifted)
+        return RankedEffect(behavior, outcome, bestLagValue, chosen, confidence(pairs), ci, spear)
     }
 
     // Lag alignment.

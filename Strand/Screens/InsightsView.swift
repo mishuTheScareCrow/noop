@@ -8,14 +8,8 @@ import WhoopStore
 //
 // The headline "interrogate what affects what" screen. Two halves:
 //
-//  1. BEHAVIOUR EFFECTS, split your logged journal answers (Alcohol, Caffeine,
-//     Late meal, Meditation…) into the days each behaviour WAS logged vs NOT, then
-//     compare a chosen outcome metric (Recovery / HRV / Sleep performance / RHR)
-//     between the two groups. Ranked by effect size (Cohen's d) with significant
-//     effects first; each card carries the plain-English sentence, the with/without
-//     means, group counts, a significance pill, and the effect-size magnitude.
-//     Tint is sign-aware: a behaviour that moves the outcome the "good" way
-//     (respecting higherIsBetter) is positive/green, the "bad" way is critical/red.
+//  1. WHAT MOVES YOU — deep-link into the lag-aware Insights Hub (EffectRanker,
+//     bootstrap CI, Spearman). Same-day BehaviourInsights ranking lives only there.
 //
 //  2. METRIC RELATIONSHIPS, a curated set of Pearson correlations between daily
 //     series (sleep ↔ recovery, today's strain ↔ next-day recovery via a 1-day lag,
@@ -132,8 +126,6 @@ struct InsightsView: View {
         }
     }
 
-    @State private var outcome: Outcome = .recovery
-
     // MARK: Personal-experiment state (LOCAL ONLY, UserDefaults-backed, single user)
     //
     // A running n-of-1 plan: one behaviour, one outcome, a short window. All five
@@ -165,14 +157,9 @@ struct InsightsView: View {
 
     // MARK: Memoized derived state
     //
-    // The ranking and correlations are expensive (BehaviorInsights.rank +
-    // four Pearson correlations) and were previously recomputed inside `body`
-    // on EVERY render, including hover/animation/1Hz HR ticks. Cache them in
-    // @State and recompute only when their inputs change.
+    // Correlations are expensive (four Pearson correlations) and were previously
+    // recomputed inside `body` on every render. Cache in @State at load time.
 
-    /// Ranked behaviour effects for the current outcome, recomputed via
-    /// recomputeRanked() only when behaviours / outcomeByKey / outcome change.
-    @State private var ranked: [BehaviorEffect] = []
     /// Curated metric relationships, recomputed via recomputeRelationships()
     /// only when the loaded series change.
     @State private var relationships: [Relationship] = []
@@ -245,8 +232,6 @@ struct InsightsView: View {
                                 .foregroundStyle(StrandPalette.textSecondary)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
-                    } else {
-                        behaviourSection
                     }
                     activityCostSection
                     relationshipsSection
@@ -257,10 +242,6 @@ struct InsightsView: View {
         // data change and the moment the calendar day rolls over (driven by the foreground/appear refresh
         // of `currentDayKey` below), so yesterday's answers leave "Today" and the new day starts fresh.
         .task(id: InsightsLoadKey(seq: repo.refreshSeq, dayKey: currentDayKey)) { await load(allowCache: true) }
-        // Recompute the cached ranking only when the outcome selection changes.
-        // (behaviours / outcomeByKey change only at load, which calls
-        //  recomputeRanked() directly, so keying on `outcome` is sufficient.)
-        .onChangeCompat(of: outcome) { _ in recomputeRanked() }
         // Refresh the day anchor on appear and whenever the app returns to the foreground; if the date has
         // advanced this bumps the `.task(id:)` key and the journal reloads for the new logical day (#860).
         .onAppear { refreshCurrentDayKey() }
@@ -414,7 +395,6 @@ struct InsightsView: View {
             self.activityCosts = costs
             self.loaded = true
             // Seed the memoized derived state from the freshly loaded inputs.
-            self.recomputeRanked()
             self.recomputeRelationships()
             // #833: snapshot what we just read onto the long-lived `repo`, keyed by the seq + dayKey we
             // loaded for, so a later same-state re-mount restores it in-memory instead of re-querying. This
@@ -452,7 +432,6 @@ struct InsightsView: View {
         numericJournalByKey = c.numericJournalByKey
         activityCosts = c.activityCosts
         loaded = true
-        recomputeRanked()
         recomputeRelationships()
     }
 
@@ -499,17 +478,6 @@ struct InsightsView: View {
     }
 
     // MARK: - Memoized recomputation
-
-    /// Rebuild the cached behaviour ranking for the current inputs.
-    /// Called at load and whenever `outcome` changes, NOT in `body`.
-    private func recomputeRanked() {
-        let outcomeDays = outcomeByKey[outcome.key] ?? [:]
-        ranked = BehaviorInsights.rank(
-            behaviors: behaviours,
-            outcomeByDay: outcomeDays,
-            outcome: outcome.outcomeName
-        )
-    }
 
     /// Rebuild the cached metric relationships from the loaded series.
     /// Called at load only, the series don't change after that.
@@ -970,141 +938,6 @@ struct InsightsView: View {
         let tone: StrandTone
     }
 
-    // MARK: - Behaviour effects section
-
-    private var behaviourSection: some View {
-        // `ranked` is memoized in @State (see recomputeRanked()); reading it
-        // here does no expensive work per render.
-        VStack(alignment: .leading, spacing: NoopMetrics.gap) {
-            // Header + the ONE segmented pill control for choosing the outcome.
-            HStack(alignment: .center) {
-                SectionHeader("Behaviour Effects",
-                              overline: "What moves your \(outcome.outcomeName.lowercased())")
-                Spacer()
-                SegmentedPillControl(Outcome.allCases, selection: $outcome) { $0.label }
-                    .accessibilityLabel("Outcome metric")
-            }
-
-            if ranked.isEmpty {
-                noEffects
-            } else {
-                ForEach(ranked.indices, id: \.self) { i in
-                    effectCard(ranked[i])
-                        .staggeredAppear(index: i)
-                }
-            }
-        }
-    }
-
-    private var noEffects: some View {
-        NoopCard {
-            Text(String(localized: "Not enough overlap between your journal answers and \(outcome.outcomeName.lowercased()) to measure an effect yet. Keep logging. Effects need days both with and without each behaviour."))
-                .font(StrandFont.subhead)
-                .foregroundStyle(StrandPalette.textTertiary)
-                .fixedSize(horizontal: false, vertical: true)
-                .frame(maxWidth: .infinity, alignment: .leading)
-        }
-    }
-
-    /// One behaviour-effect card: sentence + with/without StatTiles + significance pill.
-    private func effectCard(_ e: BehaviorEffect) -> some View {
-        // Sign-aware tint: did this behaviour move the outcome the GOOD way?
-        // good move = (delta > 0 when higherIsBetter) OR (delta < 0 when lower is better).
-        let movedGood: Bool? = {
-            if e.delta == 0 { return nil }
-            let up = e.delta > 0
-            return up == outcome.higherIsBetter
-        }()
-        let tint: StrandTone = {
-            guard let good = movedGood else { return .neutral }
-            // Only let strong-tint shine when significant; weak effects read muted.
-            if e.significant { return good ? .positive : .critical }
-            return good ? .positive : .warning
-        }()
-        let tintColor = toneColor(tint)
-        let deltaText: String = {
-            let arrow = e.delta > 0 ? "↑" : (e.delta < 0 ? "↓" : "→")
-            if let pct = e.pctChange { return "\(arrow) \(Int(abs(pct).rounded()))%" }
-            return "\(arrow) \(String(format: "%.1f", abs(e.delta)))"
-        }()
-        // Build the plain-English sentence ONCE and reuse it for both the visible
-        // copy and the accessibility label (was computed twice per card).
-        let sentence = BehaviorInsights.sentence(e)
-
-        // The card wash reads as the OUTCOME's colour world (so the whole Behaviour
-        // Effects section sits in one world), while the dot / StatTile accents stay
-        // sign-aware to flag the good/bad direction.
-        return NoopCard(tint: outcome.domain.color) {
-            VStack(alignment: .leading, spacing: NoopMetrics.gap) {
-
-                // Header: behaviour name + significance pill. The old direction dot becomes a small liquid
-                // vessel filled to the effect magnitude (|Cohen's d|, capped where large is about 0.8+) in
-                // the sign-aware tint, the leading-gauge idiom Today uses, so the strength reads at a glance.
-                HStack(alignment: .center) {
-                    HStack(spacing: 10) {
-                        LiquidVessel(value: min(1, abs(e.cohensD) / 0.8), tint: tintColor, animated: false)
-                            .frame(width: 26, height: 26)
-                            .accessibilityHidden(true)
-                        Text(e.behavior)
-                            .font(StrandFont.headline)
-                            .foregroundStyle(StrandPalette.textPrimary)
-                    }
-                    Spacer()
-                    StatePill(e.significant ? "SIGNIFICANT" : "EXPLORATORY",
-                              tone: e.significant ? .positive : .neutral,
-                              showsDot: false)
-                }
-
-                // Plain-English sentence.
-                Text(sentence)
-                    .font(StrandFont.body)
-                    .foregroundStyle(StrandPalette.textSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
-
-                // With / without means as uniform StatTiles.
-                LazyVGrid(
-                    columns: [GridItem(.adaptive(minimum: 168), spacing: NoopMetrics.gap)],
-                    alignment: .leading,
-                    spacing: NoopMetrics.gap
-                ) {
-                    StatTile(label: "With",
-                             value: formatOutcome(e.meanWith),
-                             caption: "n = \(e.nWith)",
-                             accent: tintColor,
-                             delta: deltaText,
-                             deltaColor: tintColor)
-                    StatTile(label: "Without",
-                             value: formatOutcome(e.meanWithout),
-                             caption: "n = \(e.nWithout)",
-                             accent: StrandPalette.textPrimary)
-                }
-
-                Divider().overlay(StrandPalette.hairline)
-
-                // Effect-size footer: Cohen's d + interpretation.
-                HStack {
-                    Text("Effect size").strandOverline()
-                    Spacer()
-                    HStack(spacing: 6) {
-                        Text(String(format: "d = %.2f", e.cohensD))
-                            .font(StrandFont.captionNumber)
-                            .foregroundStyle(tintColor)
-                        Text(effectMagnitudeWord(e.cohensD))
-                            .font(StrandFont.caption)
-                            .foregroundStyle(StrandPalette.textTertiary)
-                    }
-                }
-            }
-        }
-        .accessibilityElement(children: .combine)
-        // Whole-string key per variant (never a concatenated localized tail on an a11y label).
-        .accessibilityLabel(e.significant
-            ? String(localized: "\(sentence) Cohen's d \(String(format: "%.2f", e.cohensD)). Statistically significant.")
-            : String(localized: "\(sentence) Cohen's d \(String(format: "%.2f", e.cohensD)). Exploratory, not yet significant."))
-    }
-
-    // MARK: - Metric relationships section
-
     // MARK: - Activity Cost section (#439)
 
     /// "What each activity costs your recovery": one ranked NoopCard per sport that cleared the
@@ -1326,11 +1159,6 @@ struct InsightsView: View {
         }
     }
 
-    /// Format an outcome value with sensible units for the selected metric.
-    private func formatOutcome(_ v: Double) -> String {
-        formatOutcome(v, as: outcome)
-    }
-
     /// Format an outcome value with sensible units for a specific metric (used by the
     /// experiment card, which formats against its own stored outcome rather than the
     /// segmented selection).
@@ -1339,16 +1167,6 @@ struct InsightsView: View {
         case .recovery, .sleep: return "\(Int(v.rounded()))%"
         case .hrv:              return "\(Int(v.rounded())) ms"
         case .rhr:              return "\(Int(v.rounded())) bpm"
-        }
-    }
-
-    /// Cohen's d → conventional magnitude word.
-    private func effectMagnitudeWord(_ d: Double) -> String {
-        switch abs(d) {
-        case ..<0.2:  return String(localized: "negligible")
-        case ..<0.5:  return String(localized: "small")
-        case ..<0.8:  return String(localized: "moderate")
-        default:      return String(localized: "large")
         }
     }
 

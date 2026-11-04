@@ -313,6 +313,14 @@ CSV / Apple-Health data arrives through `StrandImport`. Every cache table follow
 contract: a `Codable` struct, an idempotent `ON CONFLICT(...) DO UPDATE` upsert keyed by its
 natural key (latest value wins), and range-read accessors that run off-main.
 
+### CSV export: `computed_metrics.csv`
+
+Settings → export zip includes **`computed_metrics.csv`** alongside the WHOOP-shaped CSVs.
+Columns: `day`, `metric_key`, `value`, `quality`, `source`, `algo_version`, `unit`.
+Rows come from on-device computed daily metrics (`deviceId` + `-noop`) and selected
+`metricSeries` keys. Cycle-private fields are omitted unless
+`ExportPrivacyFilter.shouldIncludeCycleData()` is enabled (`healthFlags.exportIncludeCycle`).
+
 ### `sleepSession` *(v4)*
 
 One row per sleep session (`MetricsCache.swift`, `struct CachedSleepSession`).

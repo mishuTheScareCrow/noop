@@ -436,6 +436,7 @@ final class HealthKitBridge: ObservableObject {
     /// (no metadata, no delete) flooded Health with duplicates on every `sync()`.
     ///
     /// Throws on save failure so the caller can decide whether to advance `lastSync`.
+    /// Window is 14 days (Health Connect writeback on Android uses 60) — same nightly vitals, different horizon.
     private func writeBack(whoopStore: WhoopStore, days: Int = 14) async throws {
         guard auth == .authorized else { return }
         let cal = Calendar.current

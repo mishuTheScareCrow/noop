@@ -228,6 +228,18 @@ public enum StrandPalette {
     public static var metricAmber:  Color { isClassic ? Color(light: "#CFA528", dark: "#F2C53D") : Color(light: "#C2792E", dark: "#D98A3D") }
     public static var metricRose:   Color { isClassic ? Color(light: "#CB3A2F", dark: "#E5483B") : Color(light: "#C84E1E", dark: "#E0662F") }
 
+    /// Okabe–Ito–style distinct series colours for multi-series accessible charts.
+    public static let accessibleChartSeries: [Color] = [
+        Color(light: "#E69F00", dark: "#F0A020"),
+        Color(light: "#56B4E9", dark: "#6FA8E8"),
+        Color(light: "#009E73", dark: "#03E095"),
+        Color(light: "#F0E442", dark: "#F2C53D"),
+        Color(light: "#0072B2", dark: "#4A90E2"),
+        Color(light: "#D55E00", dark: "#E0662F"),
+        Color(light: "#CC79A7", dark: "#C13EC1"),
+        Color(light: "#000000", dark: "#CAC8CB"),
+    ]
+
     // MARK: - Titanium & Gold domain "colour worlds" (NEW)
     //
     // Each daily score owns a two-stop accent gradient (deep → bright) plus a glow.
