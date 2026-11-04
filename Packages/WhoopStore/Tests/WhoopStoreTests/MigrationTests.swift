@@ -40,7 +40,7 @@ final class MigrationTests: XCTestCase {
             let cols = try await store.columnNamesForTest(table: table)
             XCTAssertTrue(cols.contains("synced"), "\(table) missing synced column")
         }
-        XCTAssertEqual(WhoopStoreInfo.schemaVersion, 25)
+        XCTAssertEqual(WhoopStoreInfo.schemaVersion, 26)
     }
 
     /// v13 adds the `userEdited` flag to sleepSession (user-corrected wake times survive re-sync).
@@ -76,7 +76,7 @@ final class MigrationTests: XCTestCase {
         XCTAssertTrue(tables.contains("syncTombstone"))
         XCTAssertTrue(tables.contains("hrBucket"))
         XCTAssertTrue(tables.contains("signalQualityWindow"))
-        XCTAssertEqual(WhoopStoreInfo.schemaVersion, 25)
+        XCTAssertEqual(WhoopStoreInfo.schemaVersion, 26)
     }
 
     func testV25AddsSignalQualityWindowTable() async throws {
@@ -87,5 +87,18 @@ final class MigrationTests: XCTestCase {
         }
         let pk = try await store.primaryKeyColumns("signalQualityWindow")
         XCTAssertEqual(pk, ["deviceId", "windowStartTs"])
+    }
+
+    func testV26AddsNightlyMetricTable() async throws {
+        let store = try await WhoopStore.inMemory()
+        let tables = try await store.tableNames()
+        XCTAssertTrue(tables.contains("nightlyMetric"))
+        let cols = try await store.columnNamesForTest(table: "nightlyMetric")
+        for c in ["deviceId", "day", "nightStartTs", "aggregateQuality", "nCleanBins", "suppressedMetrics", "algoVersion"] {
+            XCTAssertTrue(cols.contains(c), "nightlyMetric missing \(c)")
+        }
+        let pk = try await store.primaryKeyColumns("nightlyMetric")
+        XCTAssertEqual(pk, ["deviceId", "day"])
+        XCTAssertEqual(WhoopStoreInfo.schemaVersion, 26)
     }
 }

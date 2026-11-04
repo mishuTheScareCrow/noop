@@ -764,6 +764,11 @@ class WhoopRepository(private val dao: WhoopDao) {
     suspend fun signalQualityWindows(deviceId: String, from: Long, to: Long) =
         dao.signalQualityWindows(deviceId, from, to)
 
+    suspend fun upsertNightlyMetric(row: NightlyMetricRow) = dao.upsertNightlyMetric(row)
+
+    suspend fun nightlyMetric(deviceId: String, day: String): NightlyMetricRow? =
+        dao.nightlyMetric(deviceId, day)
+
     suspend fun respSamples(deviceId: String, from: Long, to: Long, limit: Int = DEFAULT_LIMIT) =
         dao.respSamples(deviceId, from, to, limit)
 

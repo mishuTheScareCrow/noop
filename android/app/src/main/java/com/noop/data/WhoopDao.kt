@@ -586,6 +586,14 @@ interface WhoopDao : DeviceRegistryDao {
     )
     suspend fun signalQualityWindows(deviceId: String, from: Long, to: Long): List<SignalQualityWindowRow>
 
+    // MARK: - Nightly physiology (Swift NightlyMetricStore.swift v26)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertNightlyMetric(row: NightlyMetricRow)
+
+    @Query("SELECT * FROM nightlyMetric WHERE deviceId = :deviceId AND day = :day LIMIT 1")
+    suspend fun nightlyMetric(deviceId: String, day: String): NightlyMetricRow?
+
     // MARK: - Live convenience reads
 
     /** Latest HR sample for a device (most recent ts), or null. */

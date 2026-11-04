@@ -542,6 +542,42 @@ extension WhoopStore {
                 ON signalQualityWindow(updatedAt)
                 """)
         }
+
+        // v26: signal-quality-gated nightly physiology metrics (main-night span). Twin of Android MIGRATION_17_18.
+        migrator.registerMigration("v26-nightly-metric") { db in
+            try db.create(table: "nightlyMetric") { t in
+                t.column("deviceId", .text).notNull()
+                t.column("day", .text).notNull()
+                t.column("nightStartTs", .integer).notNull()
+                t.column("nightEndTs", .integer).notNull()
+                t.column("restingHrBpm", .integer)
+                t.column("restingHrMethod", .text)
+                t.column("lnRmssd", .double)
+                t.column("sdnn", .double)
+                t.column("pnn50", .double)
+                t.column("sd1", .double)
+                t.column("sd2", .double)
+                t.column("lfPower", .double)
+                t.column("hfPower", .double)
+                t.column("lfHf", .double)
+                t.column("respRateBpm", .double)
+                t.column("respConfidence", .double)
+                t.column("skinTempMeanC", .double)
+                t.column("skinTempDevC", .double)
+                t.column("spo2RatioMean", .double)
+                t.column("spo2RatioMin", .double)
+                t.column("spo2DesatEvents", .integer)
+                t.column("aggregateQuality", .double).notNull()
+                t.column("nCleanBins", .integer).notNull()
+                t.column("suppressedMetrics", .integer).notNull().defaults(to: 0)
+                t.column("algoVersion", .integer).notNull().defaults(to: 1)
+                t.column("updatedAt", .integer).notNull().defaults(to: 0)
+                t.primaryKey(["deviceId", "day"])
+            }
+            try db.execute(sql: """
+                CREATE INDEX IF NOT EXISTS idx_nightlyMetric_updatedAt ON nightlyMetric(updatedAt)
+                """)
+        }
         return migrator
     }
 }

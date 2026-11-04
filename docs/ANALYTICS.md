@@ -48,6 +48,26 @@ Between BLE ingest and downstream metrics, NOOP can score **30-second wall-clock
 
 ---
 
+## Nightly physiology metrics (signal-quality gated)
+
+After main-night sleep is known, NOOP can compute **core nightly physiology** in pure `NightlyPhysiologyComputer` (Swift) / `com.noop.analytics.NightlyPhysiologyComputer` (Kotlin). Results persist to SQLite table `nightlyMetric` (GRDB migration **v26** / Room **v18**). This does **not** replace `dailyMetric` Charge/Rest numbers in the first release; it is a parallel, quality-gated row keyed by `(deviceId, day)`.
+
+| Step | Rule |
+| --- | --- |
+| Main-night span | Caller supplies `[nightStartTs, nightEndTs)` — typically the union from `SleepStageTotals.mainNightGroupIndices` (same main-night group as Charge/Rest). |
+| 5-minute bins | Wall-clock bins of **300 s**, aligned with `(ts / 300) * 300`. |
+| Clean bin | Every overlapping **30 s** `signalQualityWindow` epoch in the bin must exist, pass `isStillForPpgMetrics(minQuality: 0.5)`, and HR second coverage in the bin must be ≥ **50%**. |
+| Resting HR | Minimum of non-overlapping 5-min **mean HR** on clean bins; if fewer than **2** bin means, **5th percentile** of HR samples in clean bins. |
+| HRV | Per clean bin: LT2019-corrected R-R → Task Force time domain + Poincaré (Brennan 2001) + Lomb–Scargle LF/HF (Task Force 1996). Night value = **median** across bins; suppressed if **< 4** clean HRV bins (~20 min). |
+| Respiration | RSA (`SleepStager.respRateFromRR`) fused with optional resp ADC peak path; weights ∝ √beat count × bin quality; clamped to plausible BPM band; `respConfidence` 0–1. |
+| Skin temp | Same wear/window/range funnel as `AnalyticsEngine.skinTempFunnel`, restricted to clean-bin samples; deviation vs caller-supplied `BaselineState` (does not mutate baseline). |
+| SpO2 | **Ratio trend only** — `red / max(ir, ε)` mean/min plus desat-like events when ratio falls ≥ **3%** below nightly median for ≥ **10 s**. **No calibrated SpO2 %** (see `Spo2ReTrace`). Informational, not diagnostic. |
+| Suppression | When a family has no clean data, fields are **null** and `suppressedMetrics` bit flags are set — UI must not show numbers from low-quality nights. |
+
+Refresh path: `NightlyPhysiologyIndexer` loads streams + persisted quality windows, runs the computer, upserts `nightlyMetric`.
+
+---
+
 ## What is actually wired into the app
 
 The package contains more analytics than the app currently surfaces. This section is the honest map of **library-only** vs **live**, verified against the app sources. The status below is shared across the Swift targets (macOS + iOS); Android runs the equivalent code through its own Kotlin/Room layer.

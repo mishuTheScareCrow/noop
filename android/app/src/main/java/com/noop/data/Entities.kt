@@ -493,3 +493,34 @@ data class SignalQualityWindowRow(
     val algoVersion: Int = 1,
     val updatedAt: Long = 0,
 )
+
+/** Signal-quality-gated nightly physiology (Swift `nightlyMetric` v26). PK (deviceId, day). */
+@Entity(tableName = "nightlyMetric", primaryKeys = ["deviceId", "day"])
+data class NightlyMetricRow(
+    val deviceId: String,
+    val day: String,
+    val nightStartTs: Long,
+    val nightEndTs: Long,
+    val restingHrBpm: Int? = null,
+    val restingHrMethod: String? = null,
+    val lnRmssd: Double? = null,
+    val sdnn: Double? = null,
+    val pnn50: Double? = null,
+    val sd1: Double? = null,
+    val sd2: Double? = null,
+    val lfPower: Double? = null,
+    val hfPower: Double? = null,
+    val lfHf: Double? = null,
+    val respRateBpm: Double? = null,
+    val respConfidence: Double? = null,
+    val skinTempMeanC: Double? = null,
+    val skinTempDevC: Double? = null,
+    val spo2RatioMean: Double? = null,
+    val spo2RatioMin: Double? = null,
+    val spo2DesatEvents: Int? = null,
+    val aggregateQuality: Double,
+    val nCleanBins: Int,
+    val suppressedMetrics: Int = 0,
+    val algoVersion: Int = 1,
+    val updatedAt: Long = 0,
+)
