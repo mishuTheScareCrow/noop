@@ -1251,6 +1251,13 @@ object IntelligenceEngine {
         // under-sampled ones from that denser data.
         rescoreManualWorkouts(repo, profile, importedDeviceId, maxHROverride, nowSeconds)
 
+        trainingLoadContext?.let { ctx ->
+            val merged = LinkedHashMap<String, DailyMetric>()
+            for (d in hist) merged[d.day] = d
+            for (d in dailies) merged[d.day] = d
+            HealthFlagsPass.recomputeRecent(ctx, repo, computedId, merged.values.toList())
+        }
+
         return out to healDropped.size
     }
 

@@ -591,6 +591,24 @@ Apple Health XML ──┘                                         │
 
 ---
 
+## Baseline-deviation health flags (informational)
+
+Six **opt-in** flags compare recent physiology to **personal baselines**. Each has its own Settings toggle (default **off**). Outputs include a **quality** score; the UI hides low-quality flags. Copy is **informational only** — never names clinical conditions (no AFib, sleep apnea, etc.).
+
+| Toggle key | Engine | Method sketch |
+|------------|--------|----------------|
+| `healthFlags.anomaly` | `AnomalyDetectorEngine` | Rolling 4-signal z-vector, ridge-regularized covariance Mahalanobis distance + one-sided **CUSUM** on sustained drift; confounders from journal (alcohol, travel, …). Migrates from `behavior.illnessWatch` / `noop.illnessWatch`. |
+| `healthFlags.cycle` | `CycleCoverlineEngine` | BBT-style **coverline** (mean of 6 lowest of prior 10 nights − 0.05 °C); **shift** when 3 consecutive nights above coverline. Aliases `noopCycleAwareness` / `noop.cycleTracking`. |
+| `healthFlags.irregularPulse` | `IrregularPulseScreening` | Sample entropy + Shannon entropy + RR CV on **still, high-quality** windows (≥5 min). |
+| `healthFlags.breathingPattern` | `SleepBreathingPatternFlag` | Sleep RRV instability during **motion-heavy** epochs (pattern heuristic, not AHI). |
+| `healthFlags.daytimeStress` | `DaytimeStressFlag` | **Baevsky** stress index on low-motion daytime windows vs personal 90th percentile. |
+
+**Persistence:** `healthFlagDay` (flags JSON + CUSUM state) under GRDB **v29** / Room **v21**. **`cyclePrivate`** holds coverline metadata — excluded from `.noopbak` settings whitelist and from export unless `healthFlags.exportIncludeCycle` is on (default off).
+
+**Orchestration:** `HealthFlagsComputer` (StrandAnalytics) + `HealthFlagsPass` after `IntelligenceEngine.analyzeRecent` upserts per day. iOS banner path still uses `IllnessSignalEngine` copy but gates on `healthFlags.anomaly`.
+
+---
+
 ## Conventions & honesty notes
 
 - **Approximate by design.** Charge, Effort, Rest (and sleep stages, workout intensity, calories) are transparent approximations of published methods — not reproductions of any proprietary algorithm. They're **independent approximations from a consumer strap, built on open science — not medical advice, and not WHOOP's official scores.** Each engine's source header states exactly where it approximates (e.g. Malik instead of Kubios; RMSSD-only parasympathetic tone; normal-approx p-values).

@@ -45,7 +45,12 @@ final class BehaviorStore: ObservableObject {
     @Published var smartAlarmWeekdays: Set<Int> { didSet { d.set(Array(smartAlarmWeekdays).sorted(), forKey: K.alarmWeekdays) } }
 
     // MARK: Illness early-warning
-    @Published var illnessWatch: Bool { didSet { d.set(illnessWatch, forKey: K.illness) } }
+    @Published var illnessWatch: Bool {
+        didSet {
+            d.set(illnessWatch, forKey: K.illness)
+            d.set(illnessWatch, forKey: HealthFlagsPrefsStore.anomaly)
+        }
+    }
 
     // MARK: Strap battery alerts
     /// Notify on low strap battery (≤15%) and full charge (100%). Default ON (#368).
@@ -92,7 +97,8 @@ final class BehaviorStore: ObservableObject {
         // Stored as a plain [Int]; only valid weekday numbers (1…7) are kept so a corrupted defaults
         // entry can never schedule against a bogus day. Empty (or all 7) = every day.
         smartAlarmWeekdays = Set((d.array(forKey: K.alarmWeekdays) as? [Int] ?? []).filter { (1...7).contains($0) })
-        illnessWatch = d.object(forKey: K.illness) as? Bool ?? false
+        illnessWatch = d.object(forKey: HealthFlagsPrefsStore.anomaly) as? Bool
+            ?? d.object(forKey: K.illness) as? Bool ?? false
         batteryAlerts = d.object(forKey: K.batteryAlerts) as? Bool ?? true
     }
 

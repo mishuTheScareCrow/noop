@@ -606,6 +606,15 @@ interface WhoopDao : DeviceRegistryDao {
     @Query("SELECT * FROM activityDay WHERE deviceId = :deviceId AND day = :day LIMIT 1")
     suspend fun activityDay(deviceId: String, day: String): ActivityDayRow?
 
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertHealthFlagDay(row: HealthFlagDayRow)
+
+    @Query("SELECT * FROM healthFlagDay WHERE deviceId = :deviceId AND day = :day LIMIT 1")
+    suspend fun healthFlagDay(deviceId: String, day: String): HealthFlagDayRow?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertCyclePrivate(row: CyclePrivateRow)
+
     // MARK: - Live convenience reads
 
     /** Latest HR sample for a device (most recent ts), or null. */

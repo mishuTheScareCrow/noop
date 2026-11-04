@@ -133,6 +133,8 @@ final class AppModel: ObservableObject {
     /// sole fire gate; this only surfaces a "how strong" confidence readout in the Heads-Up card when
     /// the engine has already raised. nil = not computed this pass. (Augment-only, Option A.)
     @Published var illnessDistance: IllnessDistance.Result?
+    /// Latest persisted baseline-deviation health flags for the most recent day (when any toggle is on).
+    @Published var healthFlagSnapshot: HealthDayResult?
     /// Cycle-phase awareness (only computed when the user has opted in; else nil). Awareness only.
     @Published var cyclePhase: CyclePhaseEngine.Result?
     /// The nightly fused-index curve (oldest→newest) feeding the cycle card's sparkline.
@@ -1323,7 +1325,7 @@ final class AppModel: ObservableObject {
     /// read asynchronously, so this kicks a Task; the published `illnessSignal` + the `healthAlert`
     /// banner both come from the engine's single decision. On-device only, APPROXIMATE , not a diagnosis.
     private func evaluateIllness(_ days: [DailyMetric]) {
-        guard behavior.illnessWatch, days.count >= 14 else {
+        guard HealthFlagsPrefsStore.load().anomaly, days.count >= 14 else {
             healthAlert = nil; illnessSignal = nil; illnessDistance = nil; return
         }
         Task { [weak self] in
@@ -1456,6 +1458,11 @@ final class AppModel: ObservableObject {
     func refreshV5Signals() async {
         await computeCyclePhase()
         await computeCircadianPhase()
+        if let day = repo.days.last?.day {
+            healthFlagSnapshot = await repo.healthFlags(for: day)
+        } else {
+            healthFlagSnapshot = nil
+        }
     }
 
     /// Cycle-phase awareness from the nightly skin-temperature shift (+ luteal RHR rise / HRV drop). Each

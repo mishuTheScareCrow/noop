@@ -1803,6 +1803,39 @@ fun SettingsScreen(vm: AppViewModel, onOpenTestCentre: () -> Unit = {}) {
                     )
                     RowDivider()
                 }
+                var irregularPulse by remember { mutableStateOf(NoopPrefs.healthFlagIrregularPulse(context)) }
+                ToggleRow(
+                    title = "Irregular pulse pattern",
+                    detail = "Informational screening on still, high-quality timing windows — not a diagnosis.",
+                    checked = irregularPulse,
+                    onCheckedChange = {
+                        irregularPulse = it
+                        NoopPrefs.setHealthFlagIrregularPulse(context, it)
+                    },
+                )
+                RowDivider()
+                var breathingPattern by remember { mutableStateOf(NoopPrefs.healthFlagBreathingPattern(context)) }
+                ToggleRow(
+                    title = "Sleep breathing pattern",
+                    detail = "Informational sleep breathing pattern flag — not sleep-apnea detection.",
+                    checked = breathingPattern,
+                    onCheckedChange = {
+                        breathingPattern = it
+                        NoopPrefs.setHealthFlagBreathingPattern(context, it)
+                    },
+                )
+                RowDivider()
+                var daytimeStress by remember { mutableStateOf(NoopPrefs.healthFlagDaytimeStress(context)) }
+                ToggleRow(
+                    title = "Daytime stress pattern",
+                    detail = "Autonomic load pattern during low-motion periods. See Stress for detail.",
+                    checked = daytimeStress,
+                    onCheckedChange = {
+                        daytimeStress = it
+                        NoopPrefs.setHealthFlagDaytimeStress(context, it)
+                    },
+                )
+                RowDivider()
                 ToggleRow(
                     title = "Hydration tracking",
                     detail = "Adds a simple fluid log with a daily goal that adjusts to your effort. Tap to add a sip, cup or bottle and watch a progress ring fill. On this phone only. Nothing is synced.",

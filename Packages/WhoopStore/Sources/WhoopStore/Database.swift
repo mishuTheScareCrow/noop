@@ -633,6 +633,32 @@ extension WhoopStore {
                 CREATE INDEX IF NOT EXISTS idx_activityDay_updatedAt ON activityDay(updatedAt)
                 """)
         }
+
+        migrator.registerMigration("v29-health-flags") { db in
+            try db.create(table: "healthFlagDay") { t in
+                t.column("deviceId", .text).notNull()
+                t.column("day", .text).notNull()
+                t.column("flagsJson", .text).notNull().defaults(to: "[]")
+                t.column("aggregateQuality", .double).notNull().defaults(to: 0)
+                t.column("anomalyCusum", .double).notNull().defaults(to: 0)
+                t.column("algoVersion", .integer).notNull().defaults(to: 1)
+                t.column("updatedAt", .integer).notNull().defaults(to: 0)
+                t.primaryKey(["deviceId", "day"])
+            }
+            try db.create(table: "cyclePrivate") { t in
+                t.column("deviceId", .text).notNull()
+                t.column("day", .text).notNull()
+                t.column("coverlineC", .double)
+                t.column("shiftDetected", .integer).notNull().defaults(to: 0)
+                t.column("confidence", .double).notNull().defaults(to: 0)
+                t.column("algoVersion", .integer).notNull().defaults(to: 1)
+                t.column("updatedAt", .integer).notNull().defaults(to: 0)
+                t.primaryKey(["deviceId", "day"])
+            }
+            try db.execute(sql: """
+                CREATE INDEX IF NOT EXISTS idx_healthFlagDay_updatedAt ON healthFlagDay(updatedAt)
+                """)
+        }
         return migrator
     }
 }

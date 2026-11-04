@@ -446,6 +446,59 @@ object NoopPrefs {
 
     fun setCycleTracking(context: Context, enabled: Boolean) {
         of(context).edit().putBoolean(KEY_CYCLE_TRACKING, enabled).apply()
+        setHealthFlagCycle(context, enabled)
+    }
+
+    const val KEY_HEALTH_FLAG_ANOMALY = "healthFlags.anomaly"
+    const val KEY_HEALTH_FLAG_CYCLE = "healthFlags.cycle"
+    const val KEY_HEALTH_FLAG_IRREGULAR_PULSE = "healthFlags.irregularPulse"
+    const val KEY_HEALTH_FLAG_BREATHING = "healthFlags.breathingPattern"
+    const val KEY_HEALTH_FLAG_DAYTIME_STRESS = "healthFlags.daytimeStress"
+
+    fun healthFlagAnomaly(context: Context): Boolean {
+        val prefs = of(context)
+        if (!prefs.contains(KEY_HEALTH_FLAG_ANOMALY)) {
+            return illnessWatch(context)
+        }
+        return prefs.getBoolean(KEY_HEALTH_FLAG_ANOMALY, false)
+    }
+
+    fun setHealthFlagAnomaly(context: Context, enabled: Boolean) {
+        of(context).edit()
+            .putBoolean(KEY_HEALTH_FLAG_ANOMALY, enabled)
+            .putBoolean(KEY_ILLNESS_WATCH, enabled)
+            .apply()
+    }
+
+    fun healthFlagCycle(context: Context): Boolean =
+        of(context).getBoolean(KEY_HEALTH_FLAG_CYCLE, cycleTracking(context))
+
+    fun setHealthFlagCycle(context: Context, enabled: Boolean) {
+        of(context).edit()
+            .putBoolean(KEY_HEALTH_FLAG_CYCLE, enabled)
+            .putBoolean(KEY_CYCLE_TRACKING, enabled)
+            .apply()
+    }
+
+    fun healthFlagIrregularPulse(context: Context): Boolean =
+        of(context).getBoolean(KEY_HEALTH_FLAG_IRREGULAR_PULSE, false)
+
+    fun setHealthFlagIrregularPulse(context: Context, enabled: Boolean) {
+        of(context).edit().putBoolean(KEY_HEALTH_FLAG_IRREGULAR_PULSE, enabled).apply()
+    }
+
+    fun healthFlagBreathingPattern(context: Context): Boolean =
+        of(context).getBoolean(KEY_HEALTH_FLAG_BREATHING, false)
+
+    fun setHealthFlagBreathingPattern(context: Context, enabled: Boolean) {
+        of(context).edit().putBoolean(KEY_HEALTH_FLAG_BREATHING, enabled).apply()
+    }
+
+    fun healthFlagDaytimeStress(context: Context): Boolean =
+        of(context).getBoolean(KEY_HEALTH_FLAG_DAYTIME_STRESS, false)
+
+    fun setHealthFlagDaytimeStress(context: Context, enabled: Boolean) {
+        of(context).edit().putBoolean(KEY_HEALTH_FLAG_DAYTIME_STRESS, enabled).apply()
     }
 
     /** Hydration tracking (MVP): an opt-in, on-device-only fluid log with a daily goal + quick-add

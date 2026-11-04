@@ -1350,6 +1350,15 @@ final class IntelligenceEngine: ObservableObject {
         // under-sampled ones from that denser data.
         await rescoreManualWorkouts(store: store, profile: up)
 
+        var mergedByDay = Dictionary(uniqueKeysWithValues: hist.map { ($0.day, $0) })
+        for d in dailies { mergedByDay[d.day] = d }
+        let mergedDays = mergedByDay.values.sorted { $0.day < $1.day }
+        await HealthFlagsPass.recomputeRecent(
+            store: store,
+            deviceId: computedId,
+            days: mergedDays,
+            ownerForDay: { readOwnerByDay[$0]?.owner ?? deviceId })
+
         results = out
         note = out.isEmpty
             ? "No scored nights yet. Wear the strap with NOOP connected overnight and the engine will score your charge, effort and rest itself, no WHOOP cloud required."

@@ -770,6 +770,10 @@ class WhoopRepository(private val dao: WhoopDao) {
 
     suspend fun upsertActivityDay(row: ActivityDayRow) = dao.upsertActivityDay(row)
 
+    suspend fun upsertHealthFlagDay(row: HealthFlagDayRow) = dao.upsertHealthFlagDay(row)
+
+    suspend fun upsertCyclePrivate(row: CyclePrivateRow) = dao.upsertCyclePrivate(row)
+
     suspend fun activityDay(deviceId: String, day: String): ActivityDayRow? =
         dao.activityDay(deviceId, day)
 

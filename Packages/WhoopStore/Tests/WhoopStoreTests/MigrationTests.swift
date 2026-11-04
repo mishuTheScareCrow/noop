@@ -99,7 +99,7 @@ final class MigrationTests: XCTestCase {
         }
         let pk = try await store.primaryKeyColumns("nightlyMetric")
         XCTAssertEqual(pk, ["deviceId", "day"])
-        XCTAssertEqual(WhoopStoreInfo.schemaVersion, 28)
+        XCTAssertEqual(WhoopStoreInfo.schemaVersion, 29)
     }
 
     func testV27AddsTrainingLoadDayTable() async throws {
@@ -112,7 +112,7 @@ final class MigrationTests: XCTestCase {
         }
         let pk = try await store.primaryKeyColumns("trainingLoadDay")
         XCTAssertEqual(pk, ["deviceId", "day"])
-        XCTAssertEqual(WhoopStoreInfo.schemaVersion, 28)
+        XCTAssertEqual(WhoopStoreInfo.schemaVersion, 29)
     }
 
     func testV28AddsActivityDayTable() async throws {
@@ -125,5 +125,17 @@ final class MigrationTests: XCTestCase {
         }
         let pk = try await store.primaryKeyColumns("activityDay")
         XCTAssertEqual(pk, ["deviceId", "day"])
+    }
+
+    func testV29AddsHealthFlagTables() async throws {
+        let store = try await WhoopStore.inMemory()
+        let tables = try await store.tableNames()
+        XCTAssertTrue(tables.contains("healthFlagDay"))
+        XCTAssertTrue(tables.contains("cyclePrivate"))
+        let cols = try await store.columnNamesForTest(table: "healthFlagDay")
+        for c in ["deviceId", "day", "flagsJson", "anomalyCusum", "algoVersion"] {
+            XCTAssertTrue(cols.contains(c), "healthFlagDay missing \(c)")
+        }
+        XCTAssertEqual(WhoopStoreInfo.schemaVersion, 29)
     }
 }

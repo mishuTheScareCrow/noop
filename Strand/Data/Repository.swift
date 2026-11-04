@@ -2304,6 +2304,16 @@ final class Repository: ObservableObject {
         return nil
     }
 
+    /// Persisted baseline-deviation health flags for a calendar day (computed source).
+    func healthFlags(for day: String) async -> HealthDayResult? {
+        guard let store = await storeHandle() else { return nil }
+        let computedId = deviceId + "-noop"
+        guard let row = try? await store.healthFlagDay(deviceId: computedId, day: day) else { return nil }
+        let decoded = HealthFlagIndexer.decodeFlags(from: row)
+        return HealthDayResult(day: day, flags: decoded, aggregateQuality: row.aggregateQuality,
+                               algoVersion: row.algoVersion)
+    }
+
     func autoDetectCandidate(daysBack: Int = 2) async -> DetectedWorkout? {
         guard PuffinExperiment.autoDetectWorkoutsEnabled else { return nil }
         let now = Int(Date().timeIntervalSince1970)

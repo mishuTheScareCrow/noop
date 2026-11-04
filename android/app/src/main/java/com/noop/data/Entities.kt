@@ -571,3 +571,25 @@ data class ActivityDayRow(
     val algoVersion: Int = 1,
     val updatedAt: Long = 0,
 )
+
+@Entity(tableName = "healthFlagDay", primaryKeys = ["deviceId", "day"])
+data class HealthFlagDayRow(
+    val deviceId: String,
+    val day: String,
+    val flagsJson: String = "[]",
+    val aggregateQuality: Double = 0.0,
+    val anomalyCusum: Double = 0.0,
+    val algoVersion: Int = 1,
+    val updatedAt: Long = 0,
+)
+
+@Entity(tableName = "cyclePrivate", primaryKeys = ["deviceId", "day"])
+data class CyclePrivateRow(
+    val deviceId: String,
+    val day: String,
+    val coverlineC: Double? = null,
+    val shiftDetected: Boolean = false,
+    val confidence: Double = 0.0,
+    val algoVersion: Int = 1,
+    val updatedAt: Long = 0,
+)

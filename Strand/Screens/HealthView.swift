@@ -79,6 +79,7 @@ private struct HealthSectionsStack: View {
             // The static vitals grid is its own view depending only on `repo`,
             // so it is unaffected by live HR ticks.
             VitalsSection()
+            HealthBaselineFlagsSection()
             // v5 skin-temperature suite: the illness "heads-up", body clock, and (opt-in) cycle
             // awareness, each driven by a pure StrandAnalytics engine result the analytics pass
             // computed and AppModel publishes. Its own view depending on `model` + `repo`.
@@ -1303,6 +1304,65 @@ private struct SkinTempSection: View {
                            symbol: "thermometer.medium")
             }
         }
+    }
+}
+
+// MARK: - Baseline-deviation health flags (informational)
+
+private struct HealthBaselineFlagsSection: View {
+    @EnvironmentObject var repo: Repository
+    @State private var flags: HealthDayResult?
+
+    private var prefs: HealthFlagsPrefs { HealthFlagsPrefsStore.load() }
+
+    var body: some View {
+        let enabled = prefs.anomaly || prefs.cycle || prefs.irregularPulse
+            || prefs.breathingPattern || prefs.daytimeStress
+        if enabled, let flags, !flags.flags.isEmpty {
+            VStack(alignment: .leading, spacing: NoopMetrics.gap) {
+                SectionHeader("Health flags", overline: "Informational patterns")
+                ForEach(flags.flags.filter { $0.active && $0.quality >= 0.35 }, id: \.kind) { flag in
+                    HealthFlagCard(flag: flag)
+                }
+            }
+            .task(id: repo.days.last?.day) {
+                guard let day = repo.days.last?.day else { flags = nil; return }
+                flags = await repo.healthFlags(for: day)
+            }
+        }
+    }
+}
+
+private struct HealthFlagCard: View {
+    let flag: HealthFlagResult
+
+    var body: some View {
+        NoopCard(tint: StrandPalette.metricAmber) {
+            VStack(alignment: .leading, spacing: 8) {
+                Text(title).font(StrandFont.body.weight(.semibold))
+                Text(body).font(StrandFont.footnote).foregroundStyle(StrandPalette.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text(HealthFlagCopy.informationalFooter)
+                    .font(StrandFont.caption).foregroundStyle(StrandPalette.textTertiary)
+            }
+        }
+    }
+
+    private var title: String {
+        switch flag.kind {
+        case .anomaly: return "Heads-up"
+        case .cycleShift: return "Cycle temperature shift"
+        case .irregularPulse: return "Pulse pattern"
+        case .breathingPattern: return "Sleep breathing pattern"
+        case .daytimeStress: return "Daytime stress pattern"
+        }
+    }
+
+    private var body: String {
+        if let key = HealthFlagCopy.Key(rawValue: flag.copyKey) {
+            return HealthFlagCopy.text(for: key, args: flag.copyArgs)
+        }
+        return HealthFlagCopy.informationalFooter
     }
 }
 

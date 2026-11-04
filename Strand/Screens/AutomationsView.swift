@@ -16,6 +16,9 @@ struct AutomationsView: View {
 
     /// v5 cycle-awareness opt-in (default OFF — the most sensitive health category, manual-first).
     @AppStorage(AppModel.cycleAwarenessKey) private var cycleAwareness = false
+    @AppStorage(HealthFlagsPrefsStore.irregularPulse) private var flagIrregularPulse = false
+    @AppStorage(HealthFlagsPrefsStore.breathingPattern) private var flagBreathingPattern = false
+    @AppStorage(HealthFlagsPrefsStore.daytimeStress) private var flagDaytimeStress = false
 
     /// Whether the cycle-awareness opt-in is offered for this profile (#801). Delegates to the shared
     /// ``ProfileStore/cycleAwarenessApplies`` gate (mirrors HealthView's opt-in gate) so a male profile
@@ -53,6 +56,7 @@ struct AutomationsView: View {
             // wake/wind-down control lives in one place. Automations is just inputs-to-actions now.
             inactivityCard
             illnessCard
+            healthFlagsExtraCard
             healthInsightsCard
             batteryCard
         }
@@ -308,9 +312,39 @@ struct AutomationsView: View {
             ToggleRow(label: String(localized: "Watch for early-illness signs"),
                       help: String(localized: "Needs at least 14 days of history. When two or more signals drift together you get a banner on the dashboard and a notification, at most once a day."),
                       isOn: $behavior.illnessWatch)
-                .onChangeCompat(of: behavior.illnessWatch) { _ in
+                .onChangeCompat(of: behavior.illnessWatch) { v in
+                    var p = HealthFlagsPrefsStore.load()
+                    p.anomaly = v
+                    HealthFlagsPrefsStore.save(p)
                     model.reevaluateIllness()
-                    if behavior.illnessWatch { IllnessNotifier.requestAuthorization() }
+                    if v { IllnessNotifier.requestAuthorization() }
+                }
+        }
+    }
+
+    private var healthFlagsExtraCard: some View {
+        Section2(icon: "heart.text.clipboard", title: String(localized: "Health flags (informational)"),
+                 blurb: String(localized: "Optional pattern flags from your own baseline. Never a diagnosis."),
+                 active: flagIrregularPulse || flagBreathingPattern || flagDaytimeStress) {
+            ToggleRow(label: String(localized: "Irregular pulse pattern"),
+                      help: String(localized: "Screening on still, high-quality heart-timing windows. Consider talking to a clinician if shown — not a diagnosis."),
+                      isOn: $flagIrregularPulse)
+                .onChangeCompat(of: flagIrregularPulse) { v in
+                    var p = HealthFlagsPrefsStore.load(); p.irregularPulse = v; HealthFlagsPrefsStore.save(p)
+                }
+            rowDivider
+            ToggleRow(label: String(localized: "Sleep breathing pattern"),
+                      help: String(localized: "Informational sleep breathing instability when motion and respiration patterns align. Not sleep-apnea detection."),
+                      isOn: $flagBreathingPattern)
+                .onChangeCompat(of: flagBreathingPattern) { v in
+                    var p = HealthFlagsPrefsStore.load(); p.breathingPattern = v; HealthFlagsPrefsStore.save(p)
+                }
+            rowDivider
+            ToggleRow(label: String(localized: "Daytime stress pattern"),
+                      help: String(localized: "Baevsky stress-index pattern during low-motion periods. See the Stress screen for detail."),
+                      isOn: $flagDaytimeStress)
+                .onChangeCompat(of: flagDaytimeStress) { v in
+                    var p = HealthFlagsPrefsStore.load(); p.daytimeStress = v; HealthFlagsPrefsStore.save(p)
                 }
         }
     }
@@ -332,6 +366,9 @@ struct AutomationsView: View {
                               isOn: $cycleAwareness)
                         .onChangeCompat(of: cycleAwareness) { on in
                             model.cycleAwarenessEnabled = on
+                            var p = HealthFlagsPrefsStore.load()
+                            p.cycle = on
+                            HealthFlagsPrefsStore.save(p)
                             Task { await model.refreshV5Signals() }
                         }
                     rowDivider
