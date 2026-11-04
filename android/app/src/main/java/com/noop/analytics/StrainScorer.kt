@@ -96,6 +96,19 @@ object StrainScorer {
     /** TRIMP accumulation method. */
     enum class Method { EDWARDS, BANISTER }
 
+    /** WHOOP-axis scale: strain21 = strain100 × strain21Scale. */
+    const val strain21Scale: Double = 21.0 / 100.0
+
+    data class ComputeDetail(
+        val trimp: Double,
+        val strain100: Double,
+        val strain21: Double,
+        val zoneMinutes: List<Double>,
+        val sampleCount: Int,
+        val spanSec: Int,
+        val scorable: Boolean,
+    )
+
     /** Strain calibration / fit errors. Mirrors Swift `StrainError`. */
     enum class StrainError { TOO_FEW_PAIRS, DEGENERATE }
 
@@ -184,6 +197,20 @@ object StrainScorer {
             weighted += zoneWeight(s.bpm.toDouble(), restingHR, hrReserve)
         }
         return weighted.toDouble() * sampleDurationMin
+    }
+
+    fun edwardsZoneMinutes(
+        hr: List<HrSample>,
+        restingHR: Double,
+        hrReserve: Double,
+        sampleDurationMin: Double,
+    ): List<Double> {
+        val mins = DoubleArray(6)
+        for (s in hr) {
+            val w = zoneWeight(s.bpm.toDouble(), restingHR, hrReserve)
+            if (w in 0..5) mins[w] += sampleDurationMin
+        }
+        return mins.toList()
     }
 
     fun banisterTRIMP(
@@ -285,5 +312,39 @@ object StrainScorer {
             }
         }
         return trimpToStrain(trimp, denominator)
+    }
+
+    fun computeDetail(
+        hr: List<HrSample>,
+        maxHR: Double? = null,
+        restingHR: Double = defaultRestingHR,
+        method: Method = Method.EDWARDS,
+        sex: String = "male",
+        denominator: Double = strainDenominator,
+    ): ComputeDetail? {
+        val effMax = maxHR ?: defaultMaxHR().toDouble()
+        val spanSec = if (hr.isEmpty()) 0
+        else maxOf(0, ((hr.maxOfOrNull { it.ts } ?: 0L) - (hr.minOfOrNull { it.ts } ?: 0L)).toInt())
+        val enoughData = when {
+            hr.size >= minReadings -> true
+            hr.size >= minSparseReadings -> spanSec >= minSpanSeconds
+            else -> false
+        }
+        val scorable = enoughData && effMax > restingHR
+        if (effMax <= restingHR) return null
+
+        val sampleDur = sampleDurationMinutes(hr)
+        val hrReserve = effMax - restingHR
+        val zoneMins = edwardsZoneMinutes(hr, restingHR, hrReserve, sampleDur)
+        val trimp = when (method) {
+            Method.BANISTER -> {
+                val b = if (sex.lowercase().startsWith("f")) banisterBWomen else banisterBMen
+                banisterTRIMP(hr, restingHR, hrReserve, sampleDur, b)
+            }
+            Method.EDWARDS -> edwardsTRIMP(hr, restingHR, hrReserve, sampleDur)
+        }
+        val s100 = if (scorable) trimpToStrain(trimp, denominator) else 0.0
+        val s21 = (s100 * strain21Scale * 100).roundToLong() / 100.0
+        return ComputeDetail(trimp, s100, s21, zoneMins, hr.size, spanSec, scorable)
     }
 }

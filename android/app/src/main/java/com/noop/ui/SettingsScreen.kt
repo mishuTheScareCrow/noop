@@ -1562,6 +1562,38 @@ fun SettingsScreen(vm: AppViewModel, onOpenTestCentre: () -> Unit = {}) {
                     style = NoopType.caption,
                     color = Palette.textTertiary,
                 )
+                var experimentalTrainingLoad by remember { mutableStateOf(puffinExperiment.experimentalTrainingLoad) }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                ) {
+                    Text(
+                        "Experimental training load (shadow)",
+                        style = NoopType.subhead,
+                        color = Palette.textPrimary,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Switch(
+                        checked = experimentalTrainingLoad,
+                        onCheckedChange = {
+                            experimentalTrainingLoad = it
+                            puffinExperiment.experimentalTrainingLoad = it
+                        },
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = Palette.surfaceBase,
+                            checkedTrackColor = Palette.accent,
+                            uncheckedThumbColor = Palette.textSecondary,
+                            uncheckedTrackColor = Palette.surfaceInset,
+                            uncheckedBorderColor = Palette.hairline,
+                        ),
+                    )
+                }
+                Text(
+                    "Adaptive HRmax, selectable TRIMP, CTL/ATL/TSB, and explainability in parallel with live Effort. Approximate, not medical.",
+                    style = NoopType.caption,
+                    color = Palette.textTertiary,
+                )
 
                 // Diagnostics: dump the decoded per-sample sensor streams (last 24h) to one long-format
                 // CSV so power users / external devs can prototype sleep/activity/VBT algorithms on real

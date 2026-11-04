@@ -77,6 +77,33 @@ public enum StrainScorer {
     /// TRIMP accumulation method.
     public enum Method: Sendable, Hashable { case edwards, banister }
 
+    /// WHOOP-axis scale factor: `strain21 = strain100 × strain21Scale`.
+    public static let strain21Scale: Double = 21.0 / 100.0
+
+    /// Full TRIMP / strain / Edwards zone breakdown for explainability (training-load shadow).
+    public struct ComputeDetail: Equatable, Sendable {
+        public let trimp: Double
+        public let strain100: Double
+        public let strain21: Double
+        /// Minutes in Edwards zones 0…5 (%HRR cut-offs).
+        public let zoneMinutes: [Double]
+        public let sampleCount: Int
+        public let spanSec: Int
+        /// True when the same data gates as `strain(_:)` would produce a score.
+        public let scorable: Bool
+
+        public init(trimp: Double, strain100: Double, strain21: Double, zoneMinutes: [Double],
+                    sampleCount: Int, spanSec: Int, scorable: Bool) {
+            self.trimp = trimp
+            self.strain100 = strain100
+            self.strain21 = strain21
+            self.zoneMinutes = zoneMinutes
+            self.sampleCount = sampleCount
+            self.spanSec = spanSec
+            self.scorable = scorable
+        }
+    }
+
     // MARK: - HRmax helpers
 
     /// Tanaka (2001): HRmax = 208 − 0.7 × age (gender-independent).
@@ -145,6 +172,17 @@ public enum StrainScorer {
         var weighted = 0
         for s in hr { weighted += zoneWeight(Double(s.bpm), restingHR: restingHR, hrReserve: hrReserve) }
         return Double(weighted) * sampleDurationMin
+    }
+
+    /// Accumulate Edwards zone minutes (indices 0…5) using per-sample duration.
+    static func edwardsZoneMinutes(_ hr: [HRSample], restingHR: Double, hrReserve: Double,
+                                   sampleDurationMin: Double) -> [Double] {
+        var mins = [Double](repeating: 0, count: 6)
+        for s in hr {
+            let w = zoneWeight(Double(s.bpm), restingHR: restingHR, hrReserve: hrReserve)
+            if w >= 0 && w < mins.count { mins[w] += sampleDurationMin }
+        }
+        return mins
     }
 
     static func banisterTRIMP(_ hr: [HRSample], restingHR: Double, hrReserve: Double,
@@ -263,5 +301,50 @@ public enum StrainScorer {
                                  sampleDurationMin: sampleDur)
         }
         return trimpToStrain(trimp, denominator: denominator)
+    }
+
+    /// TRIMP, log-mapped strain (0–100 and 0–21), and Edwards zone minutes. APPROXIMATE.
+    public static func computeDetail(_ hr: [HRSample],
+                                     maxHR: Double? = nil,
+                                     restingHR: Double = defaultRestingHR,
+                                     method: Method = .edwards,
+                                     sex: String = "male",
+                                     denominator: Double = strainDenominator) -> ComputeDetail? {
+        let effMax = maxHR ?? Double(defaultMaxHR())
+        let spanSec: Int
+        if hr.isEmpty {
+            spanSec = 0
+        } else {
+            spanSec = max(0, (hr.map(\.ts).max() ?? 0) - (hr.map(\.ts).min() ?? 0))
+        }
+        let enoughData: Bool
+        if hr.count >= minReadings {
+            enoughData = true
+        } else if hr.count >= minSparseReadings {
+            enoughData = spanSec >= minSpanSeconds
+        } else {
+            enoughData = false
+        }
+        let scorable = enoughData && effMax > restingHR
+        if effMax <= restingHR { return nil }
+
+        let sampleDur = sampleDurationMinutes(hr)
+        let hrReserve = effMax - restingHR
+        let zoneMins = edwardsZoneMinutes(hr, restingHR: restingHR, hrReserve: hrReserve,
+                                          sampleDurationMin: sampleDur)
+        let trimp: Double
+        switch method {
+        case .banister:
+            let b = sex.lowercased().hasPrefix("f") ? banisterBWomen : banisterBMen
+            trimp = banisterTRIMP(hr, restingHR: restingHR, hrReserve: hrReserve,
+                                  sampleDurationMin: sampleDur, b: b)
+        case .edwards:
+            trimp = edwardsTRIMP(hr, restingHR: restingHR, hrReserve: hrReserve,
+                                 sampleDurationMin: sampleDur)
+        }
+        let s100 = scorable ? trimpToStrain(trimp, denominator: denominator) : 0
+        let s21 = ((s100 * strain21Scale) * 100).rounded() / 100
+        return ComputeDetail(trimp: trimp, strain100: s100, strain21: s21, zoneMinutes: zoneMins,
+                             sampleCount: hr.count, spanSec: spanSec, scorable: scorable)
     }
 }

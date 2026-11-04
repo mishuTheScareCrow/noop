@@ -113,6 +113,8 @@ final class IntelligenceEngine: ObservableObject {
         let stepsTrace: [String]
         /// Stage A actigraphy shadow comparison lines (flag-gated). Does not alter scoring.
         let sleepWakeShadowTrace: [String]
+        /// Shadow training-load comparison lines (flag-gated). Does not alter live Effort.
+        let trainingLoadShadowTrace: [String]
     }
 
     struct Computed: Identifiable {
@@ -432,8 +434,23 @@ final class IntelligenceEngine: ObservableObject {
         // the 5/MG cumulative @57 series + wrap-aware deltas + dropped deltas, replayed below tagged `.steps`.
         // The trace recomputes the SAME wrap-aware sum analyzeDay already did, so the steps total is unchanged.
         let stepsTraceActive = TestCentre.active(.steps)
+        let runTrainingLoadShadow = PuffinExperiment.experimentalTrainingLoadEnabled
+        let runMuscularLoad = PuffinExperiment.experimentalMuscularLoadEnabled
+        let trimpMethodPref = TrimpMethodPrefs.preference
+        struct TrainingLoadWorkItem: Sendable {
+            let day: String
+            let dayStartTs: Int
+            let dayEndTs: Int
+            let dayHr: [HRSample]
+            let dayGrav: [GravitySample]
+            let restingHR: Double
+            let liveStrain: Double?
+            let workouts: [ExerciseSession]
+        }
+        let hrMaxOverrideVal = profile.hrMaxOverride
         let scanned: [DayScan] = await Task.detached(priority: .utility) {
             var out: [DayScan] = []
+            var tlWork: [TrainingLoadWorkItem] = []
             for offset in 0..<maxDays {
                 let dayStart = nowLocalMidnight - offset * 86_400
                 let day = AnalyticsEngine.dayString(dayStart, offsetSec: tzOffset)
@@ -586,6 +603,14 @@ final class IntelligenceEngine: ObservableObject {
                                                                     sessions: cmp.shadowSessions)
                     }
                 }
+                if runTrainingLoadShadow {
+                    let rest = Double(res.daily.restingHr ?? Int(StrainScorer.defaultRestingHR))
+                    tlWork.append(TrainingLoadWorkItem(
+                        day: day, dayStartTs: dayMid, dayEndTs: dayEnd,
+                        dayHr: dayHr, dayGrav: dayGrav.isEmpty ? grav : dayGrav,
+                        restingHR: rest, liveStrain: res.strain,
+                        workouts: res.workouts))
+                }
                 // ── Steps test mode: 5/MG raw-counter trace ──────────────────────────────────────────────
                 // Only built when the Steps mode is on (the gate was read once before the loop). Recomputes
                 // the SAME wrap-aware @57 sum analyzeDay just ran, over the SAME `daySteps` calendar-day
@@ -624,7 +649,44 @@ final class IntelligenceEngine: ObservableObject {
                 out.append(DayScan(result: res, rhrLine: rhrLine,
                                    readOwner: owner, hrRows: hr.count,
                                    sleepTrace: sleepTrace, stepsTrace: stepsTrace,
-                                   sleepWakeShadowTrace: sleepWakeShadowTrace))
+                                   sleepWakeShadowTrace: sleepWakeShadowTrace,
+                                   trainingLoadShadowTrace: []))
+            }
+            var tlTraceByDay: [String: [String]] = [:]
+            if runTrainingLoadShadow {
+                var hrMaxState = AdaptiveHRMaxStateStore.load(deviceId: computedId)
+                var loadState = BanisterFitnessFatigue.LoadState()
+                for item in tlWork.sorted(by: { $0.day < $1.day }) {
+                    let cmp = TrainingLoadShadow.run(
+                        day: item.day, hr: item.dayHr, gravity: item.dayGrav,
+                        profile: up, restingHR: item.restingHR,
+                        hrMaxOverride: hrMaxOverrideVal,
+                        hrMaxState: hrMaxState, loadState: loadState,
+                        trimpMethod: trimpMethodPref,
+                        muscularLoadEnabled: runMuscularLoad,
+                        liveStrain100: item.liveStrain, workouts: item.workouts)
+                    if let r = cmp.result {
+                        hrMaxState = r.hrMaxState
+                        loadState = r.loadState
+                        _ = try? await TrainingLoadIndexer.persist(
+                            result: r, store: store, deviceId: computedId,
+                            hrMaxState: &hrMaxState, loadState: &loadState)
+                    }
+                    tlTraceByDay[item.day] = cmp.lines
+                    if let r = cmp.result, let url = Self.trainingLoadShadowExportURL {
+                        try? TrainingLoadShadowExporter.appendJSONLine(to: url, day: item.day, result: r)
+                    }
+                }
+                AdaptiveHRMaxStateStore.save(hrMaxState, deviceId: computedId)
+            }
+            if !tlTraceByDay.isEmpty {
+                out = out.map { scan in
+                    DayScan(result: scan.result, rhrLine: scan.rhrLine,
+                            readOwner: scan.readOwner, hrRows: scan.hrRows,
+                            sleepTrace: scan.sleepTrace, stepsTrace: scan.stepsTrace,
+                            sleepWakeShadowTrace: scan.sleepWakeShadowTrace,
+                            trainingLoadShadowTrace: tlTraceByDay[scan.result.daily.day] ?? [])
+                }
             }
             return out
         }.value
@@ -654,6 +716,7 @@ final class IntelligenceEngine: ObservableObject {
             // mode is active, so the default path emits zero `.steps` lines here.
             for line in scan.stepsTrace { diagnosticSink?(line, .steps) }
             for line in scan.sleepWakeShadowTrace { diagnosticSink?(line, .sleep) }
+            for line in scan.trainingLoadShadowTrace { diagnosticSink?(line, .sleep) }
             scoredNights.append((daily: res.daily, strain: res.strain, cachedSleep: res.cachedSleep,
                                  workouts: res.workouts, nightlySkin: res.nightlySkinTempC,
                                  sessionMotion: res.sessionMotionByStart,
@@ -1252,6 +1315,12 @@ final class IntelligenceEngine: ObservableObject {
         guard let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
         else { return nil }
         return dir.appendingPathComponent("noop_sleep_wake_shadow.jsonl")
+    }
+
+    static var trainingLoadShadowExportURL: URL? {
+        guard let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+        else { return nil }
+        return dir.appendingPathComponent("noop_training_load_shadow.jsonl")
     }
 
     /// CAPTURE-B (#814/#799): build the universal `dayOwner …` self-diagnostic line VERBATIM (the Test

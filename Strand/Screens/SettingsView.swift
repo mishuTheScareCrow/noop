@@ -57,6 +57,9 @@ struct SettingsView: View {
     /// the staging call site in `Repository`. See [PuffinExperiment.experimentalSleepV2Key].
     @AppStorage(PuffinExperiment.experimentalSleepV2Key) private var experimentalSleepV2Enabled = false
     @AppStorage(PuffinExperiment.experimentalSleepWakeAKey) private var experimentalSleepWakeAEnabled = false
+    @AppStorage(PuffinExperiment.experimentalTrainingLoadKey) private var experimentalTrainingLoadEnabled = false
+    @AppStorage(PuffinExperiment.experimentalMuscularLoadKey) private var experimentalMuscularLoadEnabled = false
+    @AppStorage(TrimpMethodPrefs.key) private var trimpMethodRaw = TrimpMethodPreference.edwards.rawValue
 
     // Imperial/Metric display preference (D#103). Stored data is always SI; this only changes how
     // distances/weights/heights/temperatures are SHOWN — and lets the profile fields below take
@@ -1152,6 +1155,30 @@ struct SettingsView: View {
                     .font(StrandFont.caption)
                     .foregroundStyle(StrandPalette.textTertiary)
                     .fixedSize(horizontal: false, vertical: true)
+                Toggle(isOn: $experimentalTrainingLoadEnabled) {
+                    Text("Experimental training load (shadow)")
+                        .font(StrandFont.subhead)
+                        .foregroundStyle(StrandPalette.textPrimary)
+                }
+                .toggleStyle(.switch)
+                .tint(StrandPalette.accent)
+                Text("Adaptive HRmax, selectable TRIMP, CTL/ATL/TSB, and explainability in parallel with live Effort. Persisted under trainingLoadDay; live Effort unchanged until validated.")
+                    .font(StrandFont.caption)
+                    .foregroundStyle(StrandPalette.textTertiary)
+                    .fixedSize(horizontal: false, vertical: true)
+                Picker("TRIMP method (shadow)", selection: $trimpMethodRaw) {
+                    Text("Edwards zones").tag(TrimpMethodPreference.edwards.rawValue)
+                    Text("Banister exponential").tag(TrimpMethodPreference.banister.rawValue)
+                }
+                .pickerStyle(.segmented)
+                Toggle(isOn: $experimentalMuscularLoadEnabled) {
+                    Text("Experimental muscular load (gravity proxy)")
+                        .font(StrandFont.subhead)
+                        .foregroundStyle(StrandPalette.textPrimary)
+                }
+                .toggleStyle(.switch)
+                .tint(StrandPalette.accent)
+                .disabled(!experimentalTrainingLoadEnabled)
             }
         }
     }

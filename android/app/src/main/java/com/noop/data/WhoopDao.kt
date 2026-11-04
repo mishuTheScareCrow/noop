@@ -594,6 +594,12 @@ interface WhoopDao : DeviceRegistryDao {
     @Query("SELECT * FROM nightlyMetric WHERE deviceId = :deviceId AND day = :day LIMIT 1")
     suspend fun nightlyMetric(deviceId: String, day: String): NightlyMetricRow?
 
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertTrainingLoadDay(row: TrainingLoadDayRow)
+
+    @Query("SELECT * FROM trainingLoadDay WHERE deviceId = :deviceId AND day = :day LIMIT 1")
+    suspend fun trainingLoadDay(deviceId: String, day: String): TrainingLoadDayRow?
+
     // MARK: - Live convenience reads
 
     /** Latest HR sample for a device (most recent ts), or null. */

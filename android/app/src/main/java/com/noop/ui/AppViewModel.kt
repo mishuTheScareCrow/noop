@@ -766,6 +766,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                         // analytics layer is Context-free) and thread it into the sleep self-heal. (V7 3b)
                         useExperimentalSleepV2 = PuffinExperiment.from(appContext).experimentalSleepV2,
                         useExperimentalSleepWakeA = PuffinExperiment.from(appContext).experimentalSleepWakeA,
+                        useExperimentalTrainingLoad = PuffinExperiment.from(appContext).experimentalTrainingLoad,
+                        useExperimentalMuscularLoad = PuffinExperiment.from(appContext).experimentalMuscularLoad,
+                        trimpMethod = TrimpMethodPrefs.preference(appContext),
+                        trainingLoadContext = appContext,
                         // Sleep & Rest test mode (Test Centre E5): when the SLEEP domain is on, route the
                         // per-day sleep gate trace into the SAME shareable strap log, tagged .sleep so it
                         // lands under the profile in the export. Zero-cost when off: the gate is one
@@ -1267,6 +1271,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 // re-score after an edit stages with the same engine the user chose. (V7 Pillar 3b)
                 useExperimentalSleepV2 = PuffinExperiment.from(appContext).experimentalSleepV2,
                 useExperimentalSleepWakeA = PuffinExperiment.from(appContext).experimentalSleepWakeA,
+                useExperimentalTrainingLoad = PuffinExperiment.from(appContext).experimentalTrainingLoad,
+                useExperimentalMuscularLoad = PuffinExperiment.from(appContext).experimentalMuscularLoad,
+                trimpMethod = TrimpMethodPrefs.preference(appContext),
+                trainingLoadContext = appContext,
             )
         }.onFailure { if (it is kotlin.coroutines.cancellation.CancellationException) throw it }
     }

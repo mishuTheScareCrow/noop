@@ -255,6 +255,30 @@ HRV is the dominant driver, and NOOP needs a few nights to learn your personal b
 
 ---
 
+## Training load shadow (explainable Effort module)
+
+When **Settings → Experimental training load (shadow)** is on, NOOP runs a parallel pipeline after each `analyzeDay` pass. **Live Effort** (`dailyMetric.strain` from `StrainScorer`) is unchanged until validation passes.
+
+### Algorithms (`TrainingLoadAlgo`, `ALGO_VERSION = 1`)
+
+| Piece | Implementation |
+|--------|----------------|
+| **TRIMP / Effort map** | `StrainScorer.computeDetail` — Edwards or Banister (user pref `noopTrimpMethod`), log map `strain100 = 100·ln(TRIMP+1)/ln(7201)`, `strain21 = strain100 × 21/100` |
+| **Adaptive HRmax** | Tanaka floor; sustained 30 s mean HR during ≥50% HRR for ≥60 s; outlier gate (+25 bpm above Tanaka needs repeat day); upward EWMA (90 d half-life); Settings override wins |
+| **CTL / ATL / TSB** | Daily TRIMP impulse; EWMA τ=42 d (CTL), τ=7 d (ATL); TSB = CTL−ATL; **EWMA ACWR** = ATL/CTL when ≥14 days |
+| **HRR** | Post-workout drop at +60 s / +120 s (median across bouts); nil when sparse HR |
+| **Muscular load (experimental)** | Gravity-Δ proxy over workout windows; does not adjust shadow strain in v1 |
+
+### Persistence
+
+Table **`trainingLoadDay`** (GRDB v27 / Room v19): `trimp`, `strain100`, `strain21`, CTL/ATL/TSB/ACWR, HRR medians, `breakdownJson`, `algoVersion`. Rows recompute when `algoVersion < TrainingLoadAlgo.ALGO_VERSION` (backfill flag `noopTrainingLoadBackfillPending`).
+
+### Explainability
+
+`EffortLoadBreakdown` + `EffortDrivers.fromBreakdown` supply UI rows (zone 4–5 time, top workout share, TSB, EWMA ACWR vs readiness simple ACWR, optional muscular line, delta vs live Effort). Shadow JSONL: `noop_training_load_shadow.jsonl` (Application Support / diagnostics).
+
+---
+
 ## `StrainScorer` — the **Effort** score (0–100 logarithmic cardiovascular load)
 
 Source: `StrainScorer.swift`. Produces **Effort** — *"how hard did your heart work?"* Your day's cardiovascular load: an **independent** implementation of published exercise-physiology methods (WHOOP-*like*, not a reproduction). NOOP turns every second of heart rate into a training-impulse using heart-rate-reserve zones (Karvonen), weights time in harder zones more heavily (Edwards / Banister), and places it on a logarithmic 0–100 scale — so easy days sit low and an all-out day approaches 100, which stays genuinely rare.

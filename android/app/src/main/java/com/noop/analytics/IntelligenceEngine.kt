@@ -173,6 +173,10 @@ object IntelligenceEngine {
         // path), so existing callers / tests are unaffected. (V7 Pillar 3b)
         useExperimentalSleepV2: Boolean = false,
         useExperimentalSleepWakeA: Boolean = false,
+        useExperimentalTrainingLoad: Boolean = false,
+        useExperimentalMuscularLoad: Boolean = false,
+        trimpMethod: TrimpMethodPreference = TrimpMethodPreference.EDWARDS,
+        trainingLoadContext: android.content.Context? = null,
         // Sleep & Rest test-mode trace sink (Test Centre E5). The analytics layer is Context-free, so the
         // Context-aware caller (AppViewModel / WhoopBleClient) reads TestCentre.active(SLEEP) and passes a
         // non-null sink ONLY when the mode is on, routing each line to the .sleep-tagged strap log. null (the
@@ -212,7 +216,9 @@ object IntelligenceEngine {
         analyzeGate.withLock {
             val (out, healed) = analyzeRecentOnCpu(repo, profile, maxDays, importedDeviceId, maxHROverride,
                 nowSeconds, ownerSource, manualStepCoefficient, persistStepsCalibration, baselineEpoch,
-                recoveryEpoch, diag, useExperimentalSleepV2, useExperimentalSleepWakeA, sleepTraceSink, recoveryTraceSink, stepsTraceSink,
+                recoveryEpoch, diag, useExperimentalSleepV2, useExperimentalSleepWakeA,
+                useExperimentalTrainingLoad, useExperimentalMuscularLoad, trimpMethod, trainingLoadContext,
+                sleepTraceSink, recoveryTraceSink, stepsTraceSink,
                 universalSink, workoutsTraceSink)
             if (healed == 0) out
             // #899 heal re-pass: the pass above deleted overlapping duplicate sleep sessions AFTER its days
@@ -222,7 +228,9 @@ object IntelligenceEngine {
             // are gone), so this can never loop. Mirrors the Swift pendingForcedRescore re-arm.
             else analyzeRecentOnCpu(repo, profile, maxDays, importedDeviceId, maxHROverride,
                 nowSeconds, ownerSource, manualStepCoefficient, persistStepsCalibration, baselineEpoch,
-                recoveryEpoch, diag, useExperimentalSleepV2, useExperimentalSleepWakeA, sleepTraceSink, recoveryTraceSink, stepsTraceSink,
+                recoveryEpoch, diag, useExperimentalSleepV2, useExperimentalSleepWakeA,
+                useExperimentalTrainingLoad, useExperimentalMuscularLoad, trimpMethod, trainingLoadContext,
+                sleepTraceSink, recoveryTraceSink, stepsTraceSink,
                 universalSink, workoutsTraceSink).first
         }
     }
@@ -285,6 +293,10 @@ object IntelligenceEngine {
         // Opt-in experimental staging (V2), threaded down to the sleep self-heal. Default false → V1. (3b)
         useExperimentalSleepV2: Boolean = false,
         useExperimentalSleepWakeA: Boolean = false,
+        useExperimentalTrainingLoad: Boolean = false,
+        useExperimentalMuscularLoad: Boolean = false,
+        trimpMethod: TrimpMethodPreference = TrimpMethodPreference.EDWARDS,
+        trainingLoadContext: android.content.Context? = null,
         // Sleep & Rest test-mode trace sink (Test Centre E5). null = byte-identical default; when non-null
         // each scored day threads it into AnalyticsEngine.analyzeDay so detectSleep's gate trace + the Rest
         // sub-score line forward line-by-line to the .sleep-tagged strap log. Mirrors Swift.
@@ -405,6 +417,10 @@ object IntelligenceEngine {
         // registry is stable for the run (same assumption [candidatePriorities] above already makes), so
         // every day sees the exact value the per-day call would have returned: byte-identical scoring.
         val skinFamilyByOwner = HashMap<String, DeviceFamily>()
+        var tlHrMaxState = trainingLoadContext?.let { AdaptiveHRMaxStateStore.load(it, computedId) }
+            ?: AdaptiveHRMaxState()
+        var tlLoadState = BanisterFitnessFatigue.LoadState()
+        val tlWork = mutableListOf<Triple<String, List<HrSample>, List<GravitySample>>>()
 
         for (offset in 0 until maxDays) {
             val dayStart = nowLocalMidnight - offset * SECONDS_PER_DAY
@@ -537,6 +553,10 @@ object IntelligenceEngine {
                 cmp.lines.forEach { diag(it) }
             }
 
+            if (useExperimentalTrainingLoad && trainingLoadContext != null) {
+                tlWork.add(Triple(day, dayHr, if (dayGrav.isEmpty()) grav else dayGrav))
+            }
+
             // Steps test mode: emit the 5/MG raw-counter trace for this day (cumulative @57 series +
             // wrap-aware deltas + dropped deltas), tagged .steps. Only when the mode is on (the sink is
             // non-null), so the default path emits zero .steps lines. The trace recomputes the SAME
@@ -581,6 +601,57 @@ object IntelligenceEngine {
                 diag(rhrFloorMeanLogLine(day, rhrFloor, inBedBpms))
             }
             scoredNights.add(res)
+        }
+
+        if (useExperimentalTrainingLoad && trainingLoadContext != null) {
+            val hrOverride = maxHROverride?.roundToInt() ?: 0
+            for ((day, dayHr, dayGrav) in tlWork.sortedBy { it.first }) {
+                val res = scoredNights.firstOrNull { it.daily.day == day } ?: continue
+                val rest = res.daily.restingHr?.toDouble() ?: StrainScorer.defaultRestingHR
+                val cmp = TrainingLoadShadow.run(
+                    day = day,
+                    hr = dayHr,
+                    gravity = dayGrav,
+                    profile = profile,
+                    restingHR = rest,
+                    hrMaxOverride = hrOverride,
+                    hrMaxState = tlHrMaxState,
+                    loadState = tlLoadState,
+                    trimpMethod = trimpMethod,
+                    muscularLoadEnabled = useExperimentalMuscularLoad,
+                    liveStrain100 = res.strain,
+                    workouts = res.workouts,
+                )
+                cmp.result?.let { r ->
+                    tlHrMaxState = r.hrMaxState
+                    tlLoadState = r.loadState
+                    repo.upsertTrainingLoadDay(
+                        TrainingLoadDayRow(
+                            deviceId = computedId,
+                            day = r.day,
+                            trimp = r.trimp,
+                            strain100 = r.strain100,
+                            strain21 = r.strain21,
+                            trimpMethod = r.trimpMethod,
+                            hrMaxUsed = r.hrMaxUsed,
+                            hrMaxSource = r.hrMaxSource,
+                            ctl = r.ctl,
+                            atl = r.atl,
+                            tsb = r.tsb,
+                            acwrEwma = r.acwrEwma,
+                            hrr1Median = r.hrr1Median,
+                            hrr2Median = r.hrr2Median,
+                            muscularLoadExperimental = r.muscularLoadExperimental,
+                            aggregateQuality = r.aggregateQuality,
+                            breakdownJson = TrainingLoadShadowExporter.json(day, r),
+                            algoVersion = r.algoVersion,
+                            updatedAt = System.currentTimeMillis() / 1000L,
+                        ),
+                    )
+                }
+                cmp.lines.forEach { diag(it) }
+            }
+            AdaptiveHRMaxStateStore.save(trainingLoadContext, tlHrMaxState, computedId)
         }
 
         // ── Seed the baseline from the UNION of imported nightly history + the nightly

@@ -66,6 +66,16 @@ enum PuffinExperiment {
 
     static var experimentalSleepWakeAEnabled: Bool { UserDefaults.standard.bool(forKey: experimentalSleepWakeAKey) }
 
+    /// Opt-in shadow training-load pipeline (adaptive HRmax, CTL/ATL, explainability). Does not replace live Effort.
+    static let experimentalTrainingLoadKey = "noopExperimentalTrainingLoad"
+
+    static var experimentalTrainingLoadEnabled: Bool { UserDefaults.standard.bool(forKey: experimentalTrainingLoadKey) }
+
+    /// Opt-in experimental muscular load from gravity proxy (requires experimentalTrainingLoad).
+    static let experimentalMuscularLoadKey = "noopExperimentalMuscularLoad"
+
+    static var experimentalMuscularLoadEnabled: Bool { UserDefaults.standard.bool(forKey: experimentalMuscularLoadKey) }
+
     /// Opt-in "Auto-detect workouts": after a sync / on Today appear, scan the last day or two of HR for a
     /// SUSTAINED-ELEVATED window (resting HR + 30 bpm held ≥ 12 min) that doesn't overlap a saved workout,
     /// and surface ONE dismissible Today card offering to save it as a manual-style workout. Pure read +

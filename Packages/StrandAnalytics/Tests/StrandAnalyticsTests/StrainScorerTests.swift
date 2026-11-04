@@ -34,6 +34,11 @@ final class StrainScorerTests: XCTestCase {
         XCTAssertEqual(s!, 44.27, accuracy: 1e-2)
     }
 
+    func testComputeDetailStrain21Scale() {
+        let d = StrainScorer.computeDetail(hr(155, 600), maxHR: 190, restingHR: 60)!
+        XCTAssertEqual(d.strain21, d.strain100 * StrainScorer.strain21Scale, accuracy: 0.02)
+    }
+
     func testStrainReturnsNilTooFewReadings() {
         XCTAssertNil(StrainScorer.strain(hr(150, 599), maxHR: 190, restingHR: 60))
     }

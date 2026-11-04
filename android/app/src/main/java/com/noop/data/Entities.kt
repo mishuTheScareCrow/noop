@@ -524,3 +524,27 @@ data class NightlyMetricRow(
     val algoVersion: Int = 1,
     val updatedAt: Long = 0,
 )
+
+/** Shadow training-load metrics (Swift `trainingLoadDay` v27). PK (deviceId, day). */
+@Entity(tableName = "trainingLoadDay", primaryKeys = ["deviceId", "day"])
+data class TrainingLoadDayRow(
+    val deviceId: String,
+    val day: String,
+    val trimp: Double,
+    val strain100: Double,
+    val strain21: Double,
+    val trimpMethod: String,
+    val hrMaxUsed: Double,
+    val hrMaxSource: String,
+    val ctl: Double? = null,
+    val atl: Double? = null,
+    val tsb: Double? = null,
+    val acwrEwma: Double? = null,
+    val hrr1Median: Double? = null,
+    val hrr2Median: Double? = null,
+    val muscularLoadExperimental: Double? = null,
+    val aggregateQuality: Double,
+    val breakdownJson: String,
+    val algoVersion: Int = 1,
+    val updatedAt: Long = 0,
+)
