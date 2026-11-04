@@ -1530,6 +1530,38 @@ fun SettingsScreen(vm: AppViewModel, onOpenTestCentre: () -> Unit = {}) {
                     style = NoopType.caption,
                     color = Palette.textTertiary,
                 )
+                var experimentalSleepWakeA by remember { mutableStateOf(puffinExperiment.experimentalSleepWakeA) }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                ) {
+                    Text(
+                        "Experimental sleep/wake (Stage A shadow)",
+                        style = NoopType.subhead,
+                        color = Palette.textPrimary,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Switch(
+                        checked = experimentalSleepWakeA,
+                        onCheckedChange = {
+                            experimentalSleepWakeA = it
+                            puffinExperiment.experimentalSleepWakeA = it
+                        },
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = Palette.surfaceBase,
+                            checkedTrackColor = Palette.accent,
+                            uncheckedThumbColor = Palette.textSecondary,
+                            uncheckedTrackColor = Palette.surfaceInset,
+                            uncheckedBorderColor = Palette.hairline,
+                        ),
+                    )
+                }
+                Text(
+                    "Runs Cole–Kripke + Sadeh actigraphy in parallel with live detection; logs comparison lines only. Does not change Rest until validated.",
+                    style = NoopType.caption,
+                    color = Palette.textTertiary,
+                )
 
                 // Diagnostics: dump the decoded per-sample sensor streams (last 24h) to one long-format
                 // CSV so power users / external devs can prototype sleep/activity/VBT algorithms on real

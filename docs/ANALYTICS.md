@@ -297,6 +297,23 @@ Given `(TRIMP, reference_strain)` pairs, fits `D` via a through-origin least-squ
 
 ---
 
+## Stage A actigraphy sleep/wake (shadow mode)
+
+Opt-in flag **`noopExperimentalSleepWakeA`** (Settings → Experimental). When enabled, NOOP runs a **parallel** Cole–Kripke + **Sadeh et al. 1994** pipeline on **gravity-derived 30 s activity epochs** (summed \|Δgravity\| — WHOOP does not persist raw wrist accelerometer; same motion proxy as signal quality). **Live detection** (`SleepStager.detectSleep` gravity spine) is unchanged; shadow output is logged and appended to `noop_sleep_wake_shadow.jsonl` under Application Support for validation.
+
+| Step | Rule |
+| --- | --- |
+| Cole–Kripke | te Lindert 30 s weights; sleep epoch when SI &lt; 1 (shared implementation in `SleepWakeActigraphy` / `SleepStager.coleKripke`). |
+| Sadeh | 1-minute activity = sum of two 30 s counts; logistic score with log-activity, sin/cos time-of-day, prior-epoch sleep state (Sadeh 1994). |
+| Fusion | Default **intersection**: sleep only when **both** CK and Sadeh agree (conservative). |
+| Bouts | Contiguous fused sleep epochs; gap break `maxGapMin`; min duration `minSleepMin`; optional HR confirm (same as live). |
+| Main vs nap | `SleepStageTotals.mainNightIndex` score — nap = not chosen main block. |
+| Metrics | `SleepWakeMetrics`: TIB, SOL, WASO, TST, efficiency from wake/sleep epochs (informational, not diagnostic). |
+
+Validate against a WHOOP export: `python3 tools/sleep/validate_sleep_wake.py --whoop sleeps.csv --noop …/noop_sleep_wake_shadow.jsonl`. Default MAE thresholds are tunable; Cohen's κ vs WHOOP stages waits for **Stage B** epoch labels.
+
+---
+
 ## `SleepStager` — sleep/wake detection + approximate 4-class staging (feeds **Rest**)
 
 Source: `SleepStager.swift`. Detects in-bed sessions from gravity/HR/RR/respiration and produces a 30-second hypnogram of `{wake, light, deep, rem}`. These stages and the AASM roll-up below are the raw material the **Rest** score composite consumes (see *The Rest score composite* immediately after this section).

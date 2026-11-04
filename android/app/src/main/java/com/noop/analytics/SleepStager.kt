@@ -1280,23 +1280,10 @@ object SleepStager {
     // ── Cole–Kripke ────────────────────────────────────────────────────────────
 
     internal fun rescaleCounts(counts: List<Double>): List<Double> =
-        counts.map { minOf(it / ckCountDivisor, ckCountClip) }
+        SleepWakeActigraphy.rescaleCounts(counts)
 
-    internal fun coleKripke(rescaled: List<Double>): List<Boolean> {
-        val n = rescaled.size
-        val flags = ArrayList<Boolean>(n)
-        for (i in 0 until n) {
-            var si = 0.0
-            for ((k, w) in ckWeights.withIndex()) {
-                val j = i - ckBack + k
-                val a = if (j in 0 until n) rescaled[j] else 0.0
-                si += w * a
-            }
-            si *= ckScale
-            flags.add(si < 1.0)
-        }
-        return flags
-    }
+    internal fun coleKripke(rescaled: List<Double>): List<Boolean> =
+        SleepWakeActigraphy.coleKripke(rescaled)
 
     // ── Walch difference-of-Gaussians HR variability ─────────────────────────
 

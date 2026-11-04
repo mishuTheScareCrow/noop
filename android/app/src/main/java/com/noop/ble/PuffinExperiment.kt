@@ -56,6 +56,11 @@ class PuffinExperiment(private val prefs: SharedPreferences) {
         get() = prefs.getBoolean(KEY_EXPERIMENTAL_SLEEP_V2, false)
         set(v) = prefs.edit().putBoolean(KEY_EXPERIMENTAL_SLEEP_V2, v).apply()
 
+    /** Stage A actigraphy sleep/wake shadow (Cole–Kripke + Sadeh). Mirrors macOS `experimentalSleepWakeAKey`. */
+    var experimentalSleepWakeA: Boolean
+        get() = prefs.getBoolean(KEY_EXPERIMENTAL_SLEEP_WAKE_A, false)
+        set(v) = prefs.edit().putBoolean(KEY_EXPERIMENTAL_SLEEP_WAKE_A, v).apply()
+
     companion object {
         /** Persisted preferences file. */
         private const val PREFS = "noop_experiments"
@@ -74,6 +79,8 @@ class PuffinExperiment(private val prefs: SharedPreferences) {
 
         /** "Experimental sleep staging (V2)" opt-in (mirrors macOS `PuffinExperiment.experimentalSleepV2Key`). */
         const val KEY_EXPERIMENTAL_SLEEP_V2 = "noopExperimentalSleepV2"
+
+        const val KEY_EXPERIMENTAL_SLEEP_WAKE_A = "noopExperimentalSleepWakeA"
 
         fun from(context: Context): PuffinExperiment =
             PuffinExperiment(context.getSharedPreferences(PREFS, Context.MODE_PRIVATE))

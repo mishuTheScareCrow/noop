@@ -1122,24 +1122,11 @@ public enum SleepStager {
     // MARK: - Cole–Kripke
 
     static func rescaleCounts(_ counts: [Double]) -> [Double] {
-        counts.map { min($0 / ckCountDivisor, ckCountClip) }
+        SleepWakeActigraphy.rescaleCounts(counts)
     }
 
     static func coleKripke(_ rescaled: [Double]) -> [Bool] {
-        let n = rescaled.count
-        var flags: [Bool] = []
-        flags.reserveCapacity(n)
-        for i in 0..<n {
-            var si = 0.0
-            for (k, w) in ckWeights.enumerated() {
-                let j = i - ckBack + k
-                let a = (j >= 0 && j < n) ? rescaled[j] : 0.0
-                si += w * a
-            }
-            si *= ckScale
-            flags.append(si < 1.0)
-        }
-        return flags
+        SleepWakeActigraphy.coleKripke(rescaled)
     }
 
     // MARK: - Walch difference-of-Gaussians HR variability

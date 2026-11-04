@@ -60,6 +60,12 @@ enum PuffinExperiment {
 
     static var experimentalSleepV2Enabled: Bool { UserDefaults.standard.bool(forKey: experimentalSleepV2Key) }
 
+    /// Opt-in Stage A actigraphy sleep/wake (Cole–Kripke + Sadeh shadow pipeline). Does not replace live
+    /// detection until validated; runs in parallel and logs/export only. Mirrors Android `KEY_EXPERIMENTAL_SLEEP_WAKE_A`.
+    static let experimentalSleepWakeAKey = "noopExperimentalSleepWakeA"
+
+    static var experimentalSleepWakeAEnabled: Bool { UserDefaults.standard.bool(forKey: experimentalSleepWakeAKey) }
+
     /// Opt-in "Auto-detect workouts": after a sync / on Today appear, scan the last day or two of HR for a
     /// SUSTAINED-ELEVATED window (resting HR + 30 bpm held ≥ 12 min) that doesn't overlap a saved workout,
     /// and surface ONE dismissible Today card offering to save it as a manual-style workout. Pure read +

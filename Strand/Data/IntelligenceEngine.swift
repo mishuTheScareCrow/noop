@@ -111,6 +111,8 @@ final class IntelligenceEngine: ObservableObject {
         /// Empty unless the Steps mode is active (the gate is read once before the loop), so the default path
         /// is byte-identical: the trace recomputes the SAME wrap-aware sum analyzeDay already computed.
         let stepsTrace: [String]
+        /// Stage A actigraphy shadow comparison lines (flag-gated). Does not alter scoring.
+        let sleepWakeShadowTrace: [String]
     }
 
     struct Computed: Identifiable {
@@ -543,6 +545,7 @@ final class IntelligenceEngine: ObservableObject {
                 // Repository self-heal call site) and capture the Bool, so the Settings toggle now drives the
                 // NORMAL detected-night staging path , not only the userEdited self-heal restage.
                 let useSleepStagerV2 = PuffinExperiment.experimentalSleepV2Enabled
+                let runSleepWakeShadow = PuffinExperiment.experimentalSleepWakeAEnabled
 
                 // Already OFF the main actor , score directly (the prior nested `Task.detached` here only
                 // existed to hop off the main actor; the whole loop now runs off it, so the score is computed
@@ -564,6 +567,25 @@ final class IntelligenceEngine: ObservableObject {
                                                      // it affects detected nights, not just the self-heal restage.
                                                      useSleepStagerV2: useSleepStagerV2,
                                                      traceSink: traceSink)
+                var sleepWakeShadowTrace: [String] = []
+                if runSleepWakeShadow {
+                    let liveSpans = res.cachedSleep.map { (start: $0.startTs, end: $0.endTs) }
+                    let cmp = SleepWakeActigraphyShadow.run(
+                        day: day,
+                        gravity: dayGrav.isEmpty ? grav : dayGrav,
+                        hr: hr,
+                        rangeStart: from,
+                        rangeEnd: to,
+                        tzOffsetSeconds: tzOffset,
+                        habitualMidsleepSec: habitualMidsleepSec,
+                        liveSleepStarts: liveSpans
+                    )
+                    sleepWakeShadowTrace = cmp.lines
+                    if let exportURL = Self.sleepWakeShadowExportURL {
+                        try? SleepWakeShadowExporter.appendJSONLine(to: exportURL, day: day,
+                                                                    sessions: cmp.shadowSessions)
+                    }
+                }
                 // ── Steps test mode: 5/MG raw-counter trace ──────────────────────────────────────────────
                 // Only built when the Steps mode is on (the gate was read once before the loop). Recomputes
                 // the SAME wrap-aware @57 sum analyzeDay just ran, over the SAME `daySteps` calendar-day
@@ -601,7 +623,8 @@ final class IntelligenceEngine: ObservableObject {
                 }
                 out.append(DayScan(result: res, rhrLine: rhrLine,
                                    readOwner: owner, hrRows: hr.count,
-                                   sleepTrace: sleepTrace, stepsTrace: stepsTrace))
+                                   sleepTrace: sleepTrace, stepsTrace: stepsTrace,
+                                   sleepWakeShadowTrace: sleepWakeShadowTrace))
             }
             return out
         }.value
@@ -630,6 +653,7 @@ final class IntelligenceEngine: ObservableObject {
             // Steps test mode: replay this day's 5/MG raw-counter trace tagged `.steps`. Empty unless the
             // mode is active, so the default path emits zero `.steps` lines here.
             for line in scan.stepsTrace { diagnosticSink?(line, .steps) }
+            for line in scan.sleepWakeShadowTrace { diagnosticSink?(line, .sleep) }
             scoredNights.append((daily: res.daily, strain: res.strain, cachedSleep: res.cachedSleep,
                                  workouts: res.workouts, nightlySkin: res.nightlySkinTempC,
                                  sessionMotion: res.sessionMotionByStart,
@@ -1222,6 +1246,13 @@ final class IntelligenceEngine: ObservableObject {
     /// `analyzeRecent` scored against. A non-forced tick whose current fingerprint equals this skips the
     /// 21-day rescore; cleared implicitly by any HR insert/delete (the fingerprint moves), so it self-heals.
     private static let analyzeWatermarkKey = "noop.analyzeWatermark"
+
+    /// JSONL export path for Stage A shadow validation (when experimental sleep/wake A is enabled).
+    static var sleepWakeShadowExportURL: URL? {
+        guard let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+        else { return nil }
+        return dir.appendingPathComponent("noop_sleep_wake_shadow.jsonl")
+    }
 
     /// CAPTURE-B (#814/#799): build the universal `dayOwner …` self-diagnostic line VERBATIM (the Test
     /// Centre export parser depends on this exact shape). `readId` is the owner this day was read+scored
