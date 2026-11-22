@@ -800,7 +800,7 @@ final class AppModel: ObservableObject {
         let chosen = model
             ?? UserDefaults.standard.string(forKey: "selectedWhoopModel").flatMap(WhoopModel.init(rawValue:))
             ?? .whoop4
-        if MacDashboardMode.isEnabled, chosen == .whoop5mg {
+        if MacDashboardMode.isEnabled, chosen.deviceFamily == .whoop5 {
             live.pairingHint = "This Mac is in dashboard mode. Pair WHOOP 5.0 on your iPhone so it keeps the only encrypted bond. Live heart rate can still stream here."
             return
         }

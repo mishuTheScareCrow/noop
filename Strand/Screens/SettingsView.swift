@@ -114,7 +114,7 @@ struct SettingsView: View {
     /// confidently on a 4.0 (pref says whoop4 AND nothing 5/MG is connected). The always-on raw-CSV
     /// diagnostic stays visible on every model regardless.
     private var showFiveMGControls: Bool {
-        selectedWhoopModelRaw == WhoopModel.whoop5mg.rawValue
+        selectedWhoopModelRaw == WhoopModel.whoop5.rawValue || selectedWhoopModelRaw == WhoopModel.whoop5mg.rawValue
     }
 
     private var unitSystem: UnitSystem { UnitSystem(rawValue: unitSystemRaw) ?? .metric }

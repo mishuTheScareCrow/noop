@@ -529,7 +529,7 @@ private struct ScanStep: View {
 
                     // Proactive 5/MG guidance (#130): the strap bonds to one host at a time, so a scan
                     // here finds nothing while it's still paired in the official WHOOP app.
-                    if selectedModel == .whoop5mg {
+                    if selectedModel.deviceFamily == .whoop5 {
                         Text("WHOOP 5.0/MG pairs with one app at a time. If nothing's found, unpair it in the official WHOOP app and fully close that app, then Scan.")
                             .font(StrandFont.footnote)
                             .foregroundStyle(StrandPalette.textSecondary)

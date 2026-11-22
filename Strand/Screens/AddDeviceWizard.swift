@@ -29,6 +29,7 @@ struct AddDeviceWizard: View {
 
     /// What the user is adding. Drives the prep copy AND which scan/register path runs.
     enum DeviceType: Identifiable, Hashable {
+        case whoop5
         case whoop5mg
         case whoop4
         case hrStrap
@@ -41,10 +42,11 @@ struct AddDeviceWizard: View {
         case oura          // Oura ring (factory-reset-and-adopt: NOOP installs its own key, becomes owner)
         var id: Self { self }
 
-        var isWhoop: Bool { self == .whoop4 || self == .whoop5mg }
+        var isWhoop: Bool { self == .whoop4 || self == .whoop5 || self == .whoop5mg }
         var whoopModel: WhoopModel? {
             switch self {
             case .whoop4:   return .whoop4
+            case .whoop5:   return .whoop5
             case .whoop5mg: return .whoop5mg
             default:        return nil
             }
@@ -308,9 +310,12 @@ struct AddDeviceWizard: View {
 
     @ViewBuilder private var typeStep: some View {
         VStack(alignment: .leading, spacing: 10) {
+            typeRow(.whoop5, icon: "applewatch.side.right",
+                    title: "WHOOP 5.0",
+                    subtitle: String(localized: "WHOOP 5.0 band with 12-day battery"))
             typeRow(.whoop5mg, icon: "applewatch.side.right",
                     title: "WHOOP 5.0 / MG",
-                    subtitle: String(localized: "Newer WHOOP band, experimental in NOOP"))
+                    subtitle: String(localized: "Medical-grade edition with ECG & IHRN"))
             typeRow(.whoop4, icon: "applewatch.side.right",
                     title: "WHOOP 4.0",
                     subtitle: String(localized: "NOOP's primary, fully-supported band"))
@@ -456,6 +461,12 @@ struct AddDeviceWizard: View {
             return [
                 String(localized: "Put your WHOOP 4.0 on your wrist and make sure it's awake."),
                 String(localized: "Make sure it's NOT connected to the official WHOOP app right now."),
+                String(localized: "NOOP will look for it nearby."),
+            ]
+        case .whoop5:
+            return [
+                String(localized: "WHOOP 5.0 bonds to one device at a time. Unpair it from the official WHOOP app first."),
+                String(localized: "Put the band into pairing mode, on your wrist and awake."),
                 String(localized: "NOOP will look for it nearby."),
             ]
         case .whoop5mg:

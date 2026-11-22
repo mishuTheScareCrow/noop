@@ -81,19 +81,13 @@ final class Live5RestFrozenTests: XCTestCase {
     // MARK: - The FIX CONTRACT (fails today, passes once #977 is fixed)
 
     /// The contract a fix must satisfy: a live-5.0 day that has HRV/RHR (Charge advances) but no
-    /// staged sleep must NOT silently produce a nil Rest signal that freezes the display. Whatever
-    /// the fix (an HR-only degraded Rest fallback for a chargeable-but-unslept day, OR forcing a
-    /// gravity offload before scoring so `matched` is non-empty), the observable requirement is:
-    /// a chargeable day yields SOME non-nil Rest signal so Today advances instead of tailing.
-    ///
-    /// This intentionally FAILS against today's code (Rest.composite(daily:) returns nil for such a
-    /// day). Delete the XCTExpectFailure wrapper when the fix lands.
+    /// staged sleep must NOT silently produce a nil Rest signal that freezes the display. With the
+    /// cardiac Rest fallback in AnalyticsEngine.Rest.composite, a chargeable day yields a non-nil
+    /// Rest signal so Today advances instead of tailing (#977).
     func testChargeableDayShouldYieldAdvancingRestSignal_FIX() {
-        XCTExpectFailure("#977 not yet fixed: a chargeable-but-unslept live-5.0 day yields a nil Rest signal") {
-            let daily = chargeableButUnsleptDaily(day: "2026-07-02")
-            XCTAssertNotNil(AnalyticsEngine.Rest.composite(daily: daily),
-                            "A day that can score Charge must also surface SOME Rest signal, not freeze")
-        }
+        let daily = chargeableButUnsleptDaily(day: "2026-07-02")
+        XCTAssertNotNil(AnalyticsEngine.Rest.composite(daily: daily),
+                        "A day that can score Charge must also surface SOME Rest signal, not freeze")
     }
 
     func testTodayRestFreezesOnTailFallbackWhenNoNewPointWritten() {

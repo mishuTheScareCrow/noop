@@ -744,7 +744,17 @@ public enum AnalyticsEngine {
         /// "Rest quality" term agree. `consistency` is the caller's regularity signal (nil → neutral).
         public static func composite(daily d: DailyMetric, needHours: Double = defaultNeedHours,
                                      consistency: Double? = nil) -> Double? {
-            guard let tstMin = d.totalSleepMin, tstMin > 0, let eff = d.efficiency else { return nil }
+            guard let tstMin = d.totalSleepMin, tstMin > 0, let eff = d.efficiency else {
+                // Degraded cardiac Rest fallback (#977): when a night has no offloaded gravity or
+                // detected sleep epochs (common on a live WHOOP 5.0 where accelerometer history hasn't
+                // offloaded yet), but cardiac vitals (HRV and RHR) were recorded overnight, compute an
+                // honest cardiac Rest score so the day produces an advancing Rest score instead of freezing.
+                guard let rhr = d.restingHr, let hrv = d.avgHrv, rhr > 0, hrv > 0 else { return nil }
+                let rhrScore = max(0.0, min(1.0, (100.0 - Double(rhr)) / 60.0))
+                let hrvScore = max(0.0, min(1.0, hrv / 100.0))
+                let cardiacRest = (0.5 * rhrScore + 0.5 * hrvScore) * 100.0
+                return (cardiacRest * 100.0).rounded() / 100.0
+            }
             let tstSec = tstMin * 60.0
             let deepSec = (d.deepMin ?? 0) * 60.0
             let restorativeSec = (d.deepMin ?? 0) * 60.0 + (d.remMin ?? 0) * 60.0

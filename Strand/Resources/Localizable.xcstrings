@@ -1973,6 +1973,7 @@
       }
     },
     "%@ Cohen's d %@. Exploratory, not yet significant." : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -2019,6 +2020,7 @@
       }
     },
     "%@ Cohen's d %@. Statistically significant." : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -9566,6 +9568,9 @@
         }
       }
     },
+    "%lldd" : {
+
+    },
     "%lldh" : {
       "localizations" : {
         "de" : {
@@ -16573,6 +16578,9 @@
         }
       }
     },
+    "Activity type" : {
+
+    },
     "Acts as a standard Bluetooth heart-rate strap. Pair NOOP from your treadmill, bike or app to see your strap's heart rate there." : {
       "localizations" : {
         "de" : {
@@ -16674,6 +16682,9 @@
           }
         }
       }
+    },
+    "Adaptive HRmax, selectable TRIMP, CTL/ATL/TSB, and explainability in parallel with live Effort. Persisted under trainingLoadDay; live Effort unchanged until validated." : {
+
     },
     "Add" : {
       "localizations" : {
@@ -23363,6 +23374,9 @@
         }
       }
     },
+    "Baevsky stress-index pattern during low-motion periods. See the Stress screen for detail." : {
+
+    },
     "Balance" : {
       "localizations" : {
         "de" : {
@@ -23487,6 +23501,9 @@
 
     },
     "Band Sleep State" : {
+
+    },
+    "Banister exponential" : {
 
     },
     "BANISTER TRIMP / HR ZONES" : {
@@ -24332,6 +24349,7 @@
       }
     },
     "Behaviour Effects" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -24597,6 +24615,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "低於區間 1"
+          }
+        }
+      }
+    },
+    "Best %@ (%lld), worst %@ (%lld)" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Best %1$@ (%2$lld), worst %3$@ (%4$lld)"
           }
         }
       }
@@ -30270,6 +30298,9 @@
         }
       }
     },
+    "Charge · trailing windows" : {
+
+    },
     "Charge (all history)" : {
       "localizations" : {
         "de" : {
@@ -30437,6 +30468,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "能量 → 隔天能量"
+          }
+        }
+      }
+    },
+    "Charge averages %lld over %lld days in this window." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Charge averages %1$lld over %2$lld days in this window."
           }
         }
       }
@@ -30966,6 +31007,9 @@
           }
         }
       }
+    },
+    "Charge trend chart. %@" : {
+
     },
     "Charge weighs your HRV against your personal baseline (~55%%), resting heart rate (~20%%), rest quality (~15%%), respiration (~5%%) and skin-temperature deviation (~5%%). Effort is a 0-%@ cardiovascular load from time in heart-rate zones. Rest is staged from movement and heart rate. Everything is computed here from the strap's raw data. It works for any day NOOP collected raw streams." : {
 
@@ -34495,6 +34539,9 @@
           }
         }
       }
+    },
+    "Confirm your age, sex, weight, and height for shadow calorie estimates (Experimental activity & energy)." : {
+
     },
     "Connect" : {
       "localizations" : {
@@ -38224,6 +38271,9 @@
         }
       }
     },
+    "Cycle" : {
+
+    },
     "Cycle awareness" : {
       "localizations" : {
         "de" : {
@@ -38617,6 +38667,12 @@
           }
         }
       }
+    },
+    "Daily summary" : {
+
+    },
+    "Daily summary. %@" : {
+
     },
     "Data & App" : {
       "extractionState" : "stale",
@@ -39495,6 +39551,9 @@
           }
         }
       }
+    },
+    "Daytime stress pattern" : {
+
     },
     "Dec" : {
       "localizations" : {
@@ -43924,6 +43983,9 @@
         }
       }
     },
+    "Edwards zones" : {
+
+    },
     "Effect size" : {
       "localizations" : {
         "de" : {
@@ -45408,6 +45470,9 @@
           }
         }
       }
+    },
+    "ESTIMATE" : {
+
     },
     "Estimate (partial data)" : {
       "localizations" : {
@@ -47240,6 +47305,12 @@
         }
       }
     },
+    "Experimental activity & energy (shadow)" : {
+
+    },
+    "Experimental muscular load (gravity proxy)" : {
+
+    },
     "Experimental sleep staging (V2)" : {
       "localizations" : {
         "de" : {
@@ -47279,6 +47350,12 @@
           }
         }
       }
+    },
+    "Experimental sleep/wake (Stage A shadow)" : {
+
+    },
+    "Experimental training load (shadow)" : {
+
     },
     "Experimental wellness visualization: not a diagnosis, not an ECG, and not a medical device. It cannot detect any heart condition. Beat-to-beat variation has many ordinary, benign causes. If you feel unwell or are worried, contact a qualified professional; in an emergency, your local emergency service. Everything is computed on your device." : {
       "localizations" : {
@@ -47572,6 +47649,7 @@
       }
     },
     "EXPLORATORY" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -52385,6 +52463,12 @@
         }
       }
     },
+    "Health flags" : {
+
+    },
+    "Health flags (informational)" : {
+
+    },
     "Health insights" : {
       "localizations" : {
         "de" : {
@@ -57071,6 +57155,9 @@
     "https://sync.example.com" : {
 
     },
+    "Hybrid pedometer, change-point workout classification, Keytel/MET calories, and Uth VO₂ in parallel with live steps/cals. Requires saved body metrics for energy. Informational only." : {
+
+    },
     "Hydration" : {
       "localizations" : {
         "de" : {
@@ -59582,6 +59669,12 @@
         }
       }
     },
+    "Informational patterns" : {
+
+    },
+    "Informational sleep breathing instability when motion and respiration patterns align. Not sleep-apnea detection." : {
+
+    },
     "Insights" : {
       "localizations" : {
         "de" : {
@@ -60172,6 +60265,9 @@
       }
     },
     "iPhone owns the strap. Mac is the dashboard. Neon holds the replica." : {
+
+    },
+    "Irregular pulse pattern" : {
 
     },
     "It all stays on your strap and %@: no account, no cloud." : {
@@ -64091,6 +64187,9 @@
 
     },
     "Liquid Today" : {
+
+    },
+    "Listen" : {
 
     },
     "Live" : {
@@ -68477,6 +68576,9 @@
           }
         }
       }
+    },
+    "Mark body metrics as saved" : {
+
     },
     "Mark done today" : {
       "localizations" : {
@@ -79204,6 +79306,9 @@
         }
       }
     },
+    "Not enough Charge readings in this window." : {
+
+    },
     "Not enough clean beat data to lock a pace today. Try again rested, sitting still with the strap snug. For now we'll pace you at 5.5 br/min (coherence)." : {
       "localizations" : {
         "de" : {
@@ -79567,6 +79672,7 @@
       }
     },
     "Not enough overlap between your journal answers and %@ to measure an effect yet. Keep logging. Effects need days both with and without each behaviour." : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -79761,6 +79867,9 @@
           }
         }
       }
+    },
+    "Not enough recent Charge readings for a summary yet." : {
+
     },
     "Not enough recent days to chart a trend yet. Import a history or keep wearing your strap." : {
       "localizations" : {
@@ -83876,6 +83985,9 @@
           }
         }
       }
+    },
+    "Optional pattern flags from your own baseline. Never a diagnosis." : {
+
     },
     "Optional trackers, off by default. Turn them on to add their cards. Everything stays on %@." : {
       "localizations" : {
@@ -97518,6 +97630,9 @@
         }
       }
     },
+    "Run" : {
+
+    },
     "Run a clean personal test" : {
       "localizations" : {
         "de" : {
@@ -97895,6 +98010,9 @@
           }
         }
       }
+    },
+    "Runs Cole–Kripke + Sadeh actigraphy in parallel with the live detector and logs comparison lines. Does not change Rest or scores until validated. Approximate, not medical." : {
+
     },
     "Runs the stream only during your quiet hours window (22:00 to 07:00 by default), roughly halving the battery cost. Daytime Stress readings will be sparser, since Stress reads this live stream." : {
       "localizations" : {
@@ -99496,6 +99614,9 @@
         }
       }
     },
+    "Screening on still, high-quality heart-timing windows. Consider talking to a clinician if shown — not a diagnosis." : {
+
+    },
     "Scroll to zoom · drag to pan" : {
       "localizations" : {
         "de" : {
@@ -99913,6 +100034,9 @@
           }
         }
       }
+    },
+    "Seasonality (weekday averages over recent days) — informational pattern, not a diagnosis." : {
+
     },
     "sec" : {
       "localizations" : {
@@ -102304,6 +102428,7 @@
 
     },
     "SIGNIFICANT" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -103576,6 +103701,9 @@
           }
         }
       }
+    },
+    "Sleep breathing pattern" : {
+
     },
     "Sleep Coach" : {
 
@@ -117908,6 +118036,12 @@
         }
       }
     },
+    "Trend sonification (experimental)" : {
+
+    },
+    "Trend summary" : {
+
+    },
     "Trends" : {
       "localizations" : {
         "de" : {
@@ -118063,6 +118197,9 @@
           }
         }
       }
+    },
+    "TRIMP method (shadow)" : {
+
     },
     "Triple" : {
       "localizations" : {
@@ -121806,6 +121943,9 @@
           }
         }
       }
+    },
+    "Walk" : {
+
     },
     "Walking" : {
       "localizations" : {

@@ -554,6 +554,9 @@
     "Heart rate, 24 hours" : {
 
     },
+    "Hide data table" : {
+
+    },
     "HIGH" : {
       "localizations" : {
         "en" : {
@@ -962,6 +965,9 @@
           }
         }
       }
+    },
+    "Show data table" : {
+
     },
     "Sleep end" : {
 

@@ -1,5 +1,6 @@
 import SwiftUI
 import Charts
+import Combine
 import StrandDesign
 import StrandAnalytics
 import WhoopStore
@@ -1311,24 +1312,30 @@ private struct SkinTempSection: View {
 
 private struct HealthBaselineFlagsSection: View {
     @EnvironmentObject var repo: Repository
-    @State private var flags: HealthDayResult?
+    @State private var dayResult: HealthDayResult?
 
     private var prefs: HealthFlagsPrefs { HealthFlagsPrefsStore.load() }
 
-    var body: some View {
-        let enabled = prefs.anomaly || prefs.cycle || prefs.irregularPulse
+    private var anyFlagEnabled: Bool {
+        prefs.anomaly || prefs.cycle || prefs.irregularPulse
             || prefs.breathingPattern || prefs.daytimeStress
-        if enabled, let flags, !flags.flags.isEmpty {
-            VStack(alignment: .leading, spacing: NoopMetrics.gap) {
-                SectionHeader("Health flags", overline: "Informational patterns")
-                ForEach(flags.flags.filter { $0.active && $0.quality >= 0.35 }, id: \.kind) { flag in
-                    HealthFlagCard(flag: flag)
+    }
+
+    var body: some View {
+        Group {
+            if anyFlagEnabled, let result = dayResult, !result.flags.isEmpty {
+                VStack(alignment: .leading, spacing: NoopMetrics.gap) {
+                    SectionHeader("Health flags", overline: "Informational patterns")
+                    ForEach(result.flags.filter { $0.active && $0.quality >= 0.35 }, id: \.kind) { flag in
+                        HealthFlagCard(flag: flag)
+                    }
                 }
             }
-            .task(id: repo.days.last?.day) {
-                guard let day = repo.days.last?.day else { flags = nil; return }
-                flags = await repo.healthFlags(for: day)
-            }
+        }
+        .task(id: repo.days.last?.day) {
+            guard anyFlagEnabled else { dayResult = nil; return }
+            guard let day = repo.days.last?.day else { dayResult = nil; return }
+            dayResult = await repo.healthFlags(for: day)
         }
     }
 }
@@ -1340,7 +1347,7 @@ private struct HealthFlagCard: View {
         NoopCard(tint: StrandPalette.metricAmber) {
             VStack(alignment: .leading, spacing: 8) {
                 Text(title).font(StrandFont.body.weight(.semibold))
-                Text(body).font(StrandFont.footnote).foregroundStyle(StrandPalette.textSecondary)
+                Text(detailText).font(StrandFont.footnote).foregroundStyle(StrandPalette.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
                 Text(HealthFlagCopy.informationalFooter)
                     .font(StrandFont.caption).foregroundStyle(StrandPalette.textTertiary)
@@ -1358,7 +1365,7 @@ private struct HealthFlagCard: View {
         }
     }
 
-    private var body: String {
+    private var detailText: String {
         if let key = HealthFlagCopy.Key(rawValue: flag.copyKey) {
             return HealthFlagCopy.text(for: key, args: flag.copyArgs)
         }

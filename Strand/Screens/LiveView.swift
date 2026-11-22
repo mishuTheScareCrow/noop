@@ -37,8 +37,8 @@ struct LiveView: View {
     /// `LiveScreen` mapping.
     private var hrvSnapshotSource: SpotHrvReading.Source {
         switch selectedModel {
-        case .whoop5mg: return .opticalPPG
-        case .whoop4:   return .chestStrap
+        case .whoop5, .whoop5mg: return .opticalPPG
+        case .whoop4:            return .chestStrap
         }
     }
 
@@ -521,7 +521,7 @@ struct LiveView: View {
             // Proactive 5/MG guidance: the strap bonds to one host at a time, so if it's still paired in
             // the official WHOOP app a scan here finds nothing. Shown the moment 5/MG is picked — not only
             // after a failed scan (#130) or a bond-refusal (which is the separate `pairingHint` banner).
-            if selectedModel == .whoop5mg { whoop5PairingNote }
+            if selectedModel.deviceFamily == .whoop5 { whoop5PairingNote }
         }
     }
 
@@ -563,7 +563,7 @@ struct LiveView: View {
                     Spacer(minLength: 0)
                 }
                 scanButton
-                if selectedModel == .whoop5mg && !MacDashboardMode.isEnabled {
+                if selectedModel.deviceFamily == .whoop5 && !MacDashboardMode.isEnabled {
                     NoopButton("Guided 5.0 pairing", systemImage: "dot.radiowaves.left.and.right",
                                kind: .secondary, fullWidth: true) {
                         showWhoop5Wizard = true

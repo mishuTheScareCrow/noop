@@ -799,9 +799,17 @@ object RestScorer {
      * Swift `AnalyticsEngine.Rest.composite(daily:)`.
      */
     fun restFromDaily(daily: DailyMetric, consistency: Double? = null): Double? {
-        val tstMin = daily.totalSleepMin ?: return null
-        val eff = daily.efficiency ?: return null
-        if (tstMin <= 0.0) return null
+        val tstMin = daily.totalSleepMin
+        val eff = daily.efficiency
+        if (tstMin == null || tstMin <= 0.0 || eff == null) {
+            val rhr = daily.restingHr ?: return null
+            val hrv = daily.avgHrv ?: return null
+            if (rhr <= 0 || hrv <= 0.0) return null
+            val rhrScore = ((100.0 - rhr) / 60.0).coerceIn(0.0, 1.0)
+            val hrvScore = (hrv / 100.0).coerceIn(0.0, 1.0)
+            val cardiacRest = (0.5 * rhrScore + 0.5 * hrvScore) * 100.0
+            return kotlin.math.round(cardiacRest * 100.0) / 100.0
+        }
         return rest(
             asleepSeconds = tstMin * 60.0,
             efficiency = eff,

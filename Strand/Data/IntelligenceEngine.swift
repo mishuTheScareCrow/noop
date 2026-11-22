@@ -463,6 +463,10 @@ final class IntelligenceEngine: ObservableObject {
         }
         let bodyMetricsSaved = profile.bodyMetricsSaved
         let hrMaxOverrideVal = profile.hrMaxOverride
+        let stepsManualOverrideVal = profile.stepsManualOverride
+        let sleepWakeShadowExportURL = Self.sleepWakeShadowExportURL
+        let trainingLoadShadowExportURL = Self.trainingLoadShadowExportURL
+        let activityEnergyShadowExportURL = Self.activityEnergyShadowExportURL
         let scanned: [DayScan] = await Task.detached(priority: .utility) {
             var out: [DayScan] = []
             var tlWork: [TrainingLoadWorkItem] = []
@@ -614,7 +618,7 @@ final class IntelligenceEngine: ObservableObject {
                         liveSleepStarts: liveSpans
                     )
                     sleepWakeShadowTrace = cmp.lines
-                    if let exportURL = Self.sleepWakeShadowExportURL {
+                    if let exportURL = sleepWakeShadowExportURL {
                         try? SleepWakeShadowExporter.appendJSONLine(to: exportURL, day: day,
                                                                     sessions: cmp.shadowSessions)
                     }
@@ -634,7 +638,7 @@ final class IntelligenceEngine: ObservableObject {
                     var estSteps: Int?
                     var estQ = 0.0
                     if motion > StepsEstimateEngine.minMotionForFit,
-                       let cal = StepsEstimateEngine.calibrate([], manualOverride: profile.stepsManualOverride) {
+                       let cal = StepsEstimateEngine.calibrate([], manualOverride: stepsManualOverrideVal) {
                         estSteps = StepsEstimateEngine.estimate(motion: motion, calibration: cal)
                         estQ = cal.confidence
                     }
@@ -711,7 +715,7 @@ final class IntelligenceEngine: ObservableObject {
                             hrMaxState: &hrMaxState, loadState: &loadState)
                     }
                     tlTraceByDay[item.day] = cmp.lines
-                    if let r = cmp.result, let url = Self.trainingLoadShadowExportURL {
+                    if let r = cmp.result, let url = trainingLoadShadowExportURL {
                         try? TrainingLoadShadowExporter.appendJSONLine(to: url, day: item.day, result: r)
                     }
                 }
@@ -733,7 +737,7 @@ final class IntelligenceEngine: ObservableObject {
                         _ = try? await ActivityIndexer.persist(result: r, store: store, deviceId: computedId)
                     }
                     actTraceByDay[item.day] = cmp.lines
-                    if let r = cmp.result, let url = Self.activityEnergyShadowExportURL {
+                    if let r = cmp.result, let url = activityEnergyShadowExportURL {
                         try? ActivityShadowExporter.appendJSONLine(to: url, day: item.day, result: r)
                     }
                 }

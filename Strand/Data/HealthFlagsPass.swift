@@ -150,7 +150,7 @@ enum HealthFlagsPass {
                 if dt > 0 { respIntervals.append(dt) }
             }
         }
-        let motionFrac = await sleepMotionFraction(store: store, deviceId: deviceId, day: target.day, from: from, to: to)
+        let motionFrac = await sleepMotionFraction(store: store, deviceId: ownerDeviceId, day: target.day, from: from, to: to)
         let sleepBreathing = SleepBreathingPatternFlag.NightInput(
             respIntervalsSec: respIntervals,
             motionFraction: motionFrac,

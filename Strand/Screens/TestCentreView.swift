@@ -45,7 +45,9 @@ struct TestCentreView: View {
 
     /// True when the connected strap is a 5/MG, so the 5/MG experimental block shows. Mirrors the
     /// SettingsView gate (#22): a confident 4.0 owner never sees controls that cannot touch their strap.
-    private var is5MG: Bool { selectedWhoopModelRaw == WhoopModel.whoop5mg.rawValue }
+    private var is5MG: Bool {
+        selectedWhoopModelRaw == WhoopModel.whoop5.rawValue || selectedWhoopModelRaw == WhoopModel.whoop5mg.rawValue
+    }
 
     /// The "whole app" report profile for the section-3 manual Report button. master is not a registry
     /// mode (it has no wear-and-capture flow), so the deep-link self-applies the test:all label via this.

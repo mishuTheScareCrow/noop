@@ -2288,6 +2288,7 @@ final class Repository: ObservableObject {
     /// Shadow classified bout from `activityDay.workoutsJson` when experimental activity/energy is on.
     func shadowClassifiedSport(for w: DetectedWorkout) async -> ActivitySport? {
         guard PuffinExperiment.experimentalActivityEnergyEnabled else { return nil }
+        guard let store = await storeHandle() else { return nil }
         let computedId = deviceId + "-noop"
         let offsetSec = TimeZone.current.secondsFromGMT()
         let now = Int(Date().timeIntervalSince1970)
