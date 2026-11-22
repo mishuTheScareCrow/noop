@@ -30,9 +30,6 @@
     " bpm" : {
 
     },
-    " EFFORT" : {
-
-    },
     "–" : {
       "localizations" : {
         "de" : {
@@ -20339,9 +20336,6 @@
         }
       }
     },
-    "Armed on the strap itself with the experimental 5/MG command. A strap-driven wake is still unconfirmed on 5/MG on our side (confirmed only on WHOOP 4.0), so keep a backup alarm for anything you truly can't miss." : {
-
-    },
     "Armed on the strap itself, so it can buzz at your wake time even if your phone is asleep or NOOP is closed. Sends the exact alarm command the official app sends, confirmed buzzing on a real WHOOP 4.0 (community wire capture + on-device test, #535). Keep a backup alarm for anything you truly can't miss." : {
 
     },
@@ -20385,6 +20379,9 @@
           }
         }
       }
+    },
+    "Armed on your WHOOP 5.0 strap itself, so it can buzz at your wake time even if your phone is asleep or NOOP is closed. Keep your phone's built-in Clock alarm as a backup for anything you truly can't miss." : {
+
     },
     "Arms the strap to buzz at your wake time, even if NOOP is closed. Sends the exact alarm command the official app sends, confirmed buzzing on a real WHOOP 4.0 (community wire capture + on-device test, #535). Keep a backup alarm for anything you truly can't miss." : {
 
@@ -69445,6 +69442,9 @@
         }
       }
     },
+    "Medical-grade edition with ECG & IHRN" : {
+
+    },
     "Medium" : {
       "localizations" : {
         "de" : {
@@ -72928,6 +72928,7 @@
       }
     },
     "Newer WHOOP band, experimental in NOOP" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -93494,9 +93495,6 @@
           }
         }
       }
-    },
-    "remaining today" : {
-
     },
     "Remind me to wind down" : {
       "localizations" : {
@@ -125638,6 +125636,12 @@
         }
       }
     },
+    "WHOOP 5.0 band with 12-day battery" : {
+
+    },
+    "WHOOP 5.0 bonds to one device at a time. Unpair it from the official WHOOP app first." : {
+
+    },
     "WHOOP 5.0 protocol" : {
       "localizations" : {
         "de" : {
@@ -130505,6 +130509,7 @@
       }
     },
     "Your WHOOP 5/MG won't arm this until Experimental mode is on (Settings, Experimental). Right now your wake time is saved but the strap is NOT armed. Even with Experimental on, a 5/MG strap-driven wake is still unconfirmed on our side, so keep a backup alarm." : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {

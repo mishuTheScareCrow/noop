@@ -123,7 +123,8 @@ struct WorkoutsView: View {
     }
 
     var body: some View {
-        ScreenScaffold(title: "Workouts", subtitle: "Every session, threaded together.",
+        ScreenScaffold(title: ScoreNames.familiar ? "Strain" : "Workouts",
+                       subtitle: "Every session, threaded together.",
                        onRefresh: { await repo.refresh() },
                        // PERF: the column ends in the full "All Sessions" log (the breakdown grid, the
                        // zones card, and a row-per-session table). On a large imported history the eager

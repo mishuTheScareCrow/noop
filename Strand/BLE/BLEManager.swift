@@ -1421,6 +1421,7 @@ public final class BLEManager: NSObject, ObservableObject {
                 || command == .runAlarm || command == .disableAlarm
                 || command == .sendHistoricalData || command == .historicalDataResult
                 || command == .setClock || command == .getClock
+                || command == .getHello
                 // SET_CONFIG (the R22 deep-stream unlock) is allowed ONLY while the deep-data
                 // experiment is opted in — it writes a persistent feature flag to the strap, so it
                 // must never fire on a default install. It's still reversible (just changes which
@@ -1535,9 +1536,10 @@ public final class BLEManager: NSObject, ObservableObject {
         connectHandshakeDone = true     // unblocks beginBackfill()'s guard
         log("WHOOP 5/MG: connect handshake done — backfill unblocked")
         if PuffinExperiment.broadcastHrEnabled { setBroadcastHr(true) }
+        send(.getHello, payload: [0x01])
         send(.setClock, payload: BLEManager.setClockPayload())
         send(.getClock, payload: [])
-        log("WHOOP 5/MG: clock synced (set/get) — strap can persist history now")
+        log("WHOOP 5/MG: hello requested + clock synced (set/get) — strap can persist history now")
         log("WHOOP 5/MG: scheduling first historical offload (connect)")
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in self?.requestSync(.connect) }
         startBackfillTimer()
@@ -2470,19 +2472,11 @@ public final class BLEManager: NSObject, ObservableObject {
         let localFmt = DateFormatter()
         localFmt.dateFormat = "EEE HH:mm zzz"
         if selectedModel.deviceFamily == .whoop5 {
-            // The 5/MG firmware alarm is unconfirmed (arming ACKs, but the wake actually FIRING is not
-            // verified), so only arm it when the user has opted into Experimental — matching the Android
-            // client, which refuses to arm it otherwise. Without this a normal 5/MG user is silently
-            // armed onto an alarm that may never fire.
-            guard PuffinExperiment.isEnabled else {
-                log("Alarm: 5/MG firmware alarm needs the Experimental toggle (unconfirmed) — not armed")
-                return
-            }
             // 5/MG SET_ALARM_TIME is REVISION_4: [04][id][u32 sec][u16 subsec][12-byte 47/152
             // pattern, overallLoop 7, 30 s]. No SET_CLOCK preamble (see doc comment above).
             let wakeMs = Int64((date.timeIntervalSince1970 * 1000).rounded())
             send(.setAlarmTime, payload: AlarmPayload.setAlarmRev4(wakeEpochMs: wakeMs))
-            log("Alarm: armed 5/MG rev4 for \(localFmt.string(from: date)) — your local wake time")
+            log("Alarm: armed 5.0 rev4 for \(localFmt.string(from: date)) — your local wake time")
             return
         }
         // Clamp rather than trap: an out-of-range alarm date (pre-1970 / post-2106) must not crash.

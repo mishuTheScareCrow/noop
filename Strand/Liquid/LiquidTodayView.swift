@@ -29,8 +29,12 @@ struct LiquidTodayView: View {
     @State private var fitnessAge: Double?         // exploreSeries("fitness_age").last
     @State private var vitality: Double?           // exploreSeries("vitality").last
     @State private var stepsEst: Double?           // steps_est, day-keyed to the selected day (fallback)
+    @State private var activeKcalFallback: Double? // active_kcal series fallback when DailyMetric.activeKcalEst is nil
     @State private var hrValues: [Double] = []     // hrBuckets since midnight → 5-min means
     @State private var workouts: [WorkoutRow] = [] // newest-first
+    @AppStorage(HydrationStore.enabledKey) private var hydrationEnabled = false
+    @State private var hydrationTotalML: Double?
+    @State private var hydrationGoalML: Int?
 
     // sheets / expanders
     @State private var guideSection: ScoreSection?
@@ -220,6 +224,8 @@ struct LiquidTodayView: View {
         // A firm tick when the pull passes the release threshold (the custom liquid refresh).
         .liquidMediumHaptic(trigger: pullHaptic)
         .task(id: "\(repo.refreshSeq)-\(selectedDayOffset)") { await load() }
+        .task(id: repo.hydrationSeq) { await reloadHydration() }
+        .onChangeCompat(of: hydrationEnabled) { _ in Task { await reloadHydration() } }
         .sheet(item: $guideSection) { section in
             NavigationStack { ScoringGuideView(initialSection: section, onClose: { guideSection = nil }) }
         }
@@ -588,28 +594,40 @@ struct LiquidTodayView: View {
                      value: intText(vitality), showsDivider: showsDivider)
         case .hrv:
             cardLink(dest: metricDetail("hrv"), card: card,
-                     value: unitText(displayDay?.avgHrv, card.unit), showsDivider: showsDivider)
+                     value: unitText(displayDay?.avgHrv ?? vitalsDay?.avgHrv, card.unit), showsDivider: showsDivider)
         case .restingHr:
             cardLink(dest: metricDetail("rhr"), card: card,
-                     value: unitText(displayDay?.restingHr.map(Double.init), card.unit),
+                     value: unitText((displayDay?.restingHr ?? vitalsDay?.restingHr).map(Double.init), card.unit),
                      showsDivider: showsDivider)
         case .respiratory:
             cardLink(dest: metricDetail("resp_rate"), card: card,
-                     value: unitText(displayDay?.respRateBpm, card.unit, decimals: 1),
+                     value: unitText(displayDay?.respRateBpm ?? vitalsDay?.respRateBpm, card.unit, decimals: 1),
                      showsDivider: showsDivider)
         case .steps:
             cardLink(dest: metricDetail("steps_est"), card: card,
                      value: stepsText, showsDivider: showsDivider)
         case .bloodOxygen:
-            cardLink(dest: metricDetail("spo2"), card: card, value: "–", showsDivider: showsDivider)
+            let spo2 = displayDay?.spo2Pct ?? vitalsDay?.spo2Pct
+            cardLink(dest: metricDetail("spo2"), card: card,
+                     value: spo2.map { String(format: "%.0f%%", $0) } ?? "–",
+                     showsDivider: showsDivider)
         case .skinTemp:
-            cardLink(dest: metricDetail("skin_temp"), card: card, value: "–", showsDivider: showsDivider)
+            let dev = displayDay?.skinTempDevC ?? vitalsDay?.skinTempDevC
+            cardLink(dest: metricDetail("skin_temp"), card: card,
+                     value: dev.map { String(format: "%+.1f°", $0) } ?? "–",
+                     showsDivider: showsDivider)
         case .calories:
-            cardLink(dest: metricDetail("active_kcal"), card: card, value: "–", showsDivider: showsDivider)
+            let kcal = displayDay?.activeKcalEst ?? activeKcalFallback
+            cardLink(dest: metricDetail("active_kcal"), card: card,
+                     value: unitText(kcal, card.unit), showsDivider: showsDivider)
         case .sleep:
             cardLink(dest: SleepView(), card: card, value: sleepText, showsDivider: showsDivider)
         case .hydration:
-            cardLink(dest: HydrationView(), card: card, value: "–", showsDivider: showsDivider)
+            let hydText: String = {
+                guard let goal = hydrationGoalML else { return "–" }
+                return HydrationGoal.cardValueString(totalML: hydrationTotalML ?? 0, goalML: goal)
+            }()
+            cardLink(dest: HydrationView(), card: card, value: hydText, showsDivider: showsDivider)
         case .coupled:
             cardLink(dest: CoupledView(), card: card, value: "", showsDivider: showsDivider)
         }
@@ -734,10 +752,12 @@ struct LiquidTodayView: View {
         let hrv = displayDay?.avgHrv ?? vitalsDay?.avgHrv
         let rhr = (displayDay?.restingHr ?? vitalsDay?.restingHr).map(Double.init)
         let resp = displayDay?.respRateBpm ?? vitalsDay?.respRateBpm
+        let spo2 = displayDay?.spo2Pct ?? vitalsDay?.spo2Pct
+        let skinTemp = displayDay?.skinTempDevC ?? vitalsDay?.skinTempDevC
         return card {
             VStack(alignment: .leading, spacing: 12) {
                 HStack {
-                    Text("Recovery")
+                    Text(ScoreNames.charge(whoopFamiliarNames))
                         .font(StrandFont.title2)
                         .foregroundStyle(StrandPalette.textPrimary)
                     Spacer()
@@ -751,6 +771,14 @@ struct LiquidTodayView: View {
                          StrandPalette.metricRose, fracOver(rhr, 100))
                 vitalRow("Breaths per minute", unitText(resp, "rpm", decimals: 1),
                          StrandPalette.accent, fracOver(resp, 24))
+                if let spo2 {
+                    vitalRow("Blood oxygen", String(format: "%.0f%%", spo2),
+                             StrandPalette.restColor, fracOver(spo2, 100))
+                }
+                if let skinTemp {
+                    vitalRow("Skin temperature", String(format: "%+.1f°C", skinTemp),
+                             StrandPalette.metricAmber, max(0, min(1, 0.5 + skinTemp / 4.0)))
+                }
             }
         }
     }
@@ -774,9 +802,9 @@ struct LiquidTodayView: View {
         return VStack(spacing: 8) {
             sectionHead("Key metrics", trailing: "14-day trend")
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 8) {
-                ktile("Recovery", intText(displayDay?.recovery), "%", StrandPalette.chargeColor, frac(displayDay?.recovery))
-                ktile("Strain", intText(displayDay?.strain), "%", StrandPalette.effortColor, frac(displayDay?.strain))
-                ktile("Sleep", sleepText, "", StrandPalette.restColor, fracOver(displayDay?.totalSleepMin, 480))
+                ktile(ScoreNames.charge(whoopFamiliarNames), intText(displayDay?.recovery), "%", StrandPalette.chargeColor, frac(displayDay?.recovery))
+                ktile(ScoreNames.effort(whoopFamiliarNames), effortText(displayDay?.strain), effortScale == .whoop ? "" : "%", StrandPalette.effortColor, frac(displayDay?.strain))
+                ktile(ScoreNames.rest(whoopFamiliarNames), sleepText, "", StrandPalette.restColor, fracOver(displayDay?.totalSleepMin, 480))
                 ktile("HRV", intText(hrv), "ms", StrandPalette.metricCyan, fracOver(hrv, 120))
                 ktile("Rest HR", intText(rhr), "bpm", StrandPalette.metricRose, fracOver(rhr, 100))
                 ktile("Steps", stepsText, "", StrandPalette.chargeColor, fracOver(stepCount, 10000))
@@ -841,7 +869,7 @@ struct LiquidTodayView: View {
                     }
                     Spacer()
                     (Text(effortText(w.strain)).font(StrandFont.number(15))
-                        + Text(" EFFORT").font(StrandFont.overlineScaled(9)))
+                        + Text(" \(ScoreNames.effort(whoopFamiliarNames).uppercased())").font(StrandFont.overlineScaled(9)))
                         .foregroundStyle(StrandPalette.textPrimary)
                 }
                 LiquidTube(frac: (w.strain ?? 0) / 100, tint: StrandPalette.effortColor, height: 12, animated: false)
@@ -922,6 +950,7 @@ struct LiquidTodayView: View {
         async let fitA = repo.exploreSeries(key: "fitness_age", source: "my-whoop")
         async let vitA = repo.exploreSeries(key: "vitality", source: "my-whoop")
         async let stepsA = repo.exploreSeries(key: "steps_est", source: "my-whoop")
+        async let kcalA = repo.exploreSeries(key: "active_kcal", source: "my-whoop")
         async let hrA = repo.hrBuckets(from: from, to: to, bucketSeconds: 300)
         async let wkA = repo.workoutRows()
 
@@ -951,11 +980,25 @@ struct LiquidTodayView: View {
         let stepsSeries = await stepsA
         let stepsByDay = Dictionary(stepsSeries.map { ($0.day, $0.value) }, uniquingKeysWith: { _, last in last })
         stepsEst = stepsByDay[selectedDayKey] ?? (selectedDayOffset == 0 ? stepsSeries.last?.value : nil)
+        let kcalSeries = await kcalA
+        let kcalByDay = Dictionary(kcalSeries.map { ($0.day, $0.value) }, uniquingKeysWith: { _, last in last })
+        activeKcalFallback = kcalByDay[selectedDayKey] ?? (selectedDayOffset == 0 ? kcalSeries.last?.value : nil)
         hrValues = (await hrA).map { $0.bpm }
         workouts = await wkA
+        await reloadHydration()
 
         // First load done — bring the hero gauges + sky to life now the launch churn has settled.
         if !dataLoaded { withAnimation(.easeIn(duration: 0.4)) { dataLoaded = true } }
+    }
+
+    private func reloadHydration() async {
+        if hydrationEnabled {
+            hydrationTotalML = await repo.hydrationTotal(day: selectedDayKey)
+            hydrationGoalML = repo.hydrationGoalML(profileSex: profile.sex)
+        } else {
+            hydrationTotalML = nil
+            hydrationGoalML = nil
+        }
     }
 
     // MARK: - Derived (sync, off repo.today / repo.days)

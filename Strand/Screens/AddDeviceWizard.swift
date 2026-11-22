@@ -406,7 +406,7 @@ struct AddDeviceWizard: View {
                     Spacer()
                 }
 
-                if type == .whoop5mg {
+                if type == .whoop5 || type == .whoop5mg {
                     experimentalNote
                 } else if type.isExperimental {
                     experimentalTierNote
@@ -1026,7 +1026,7 @@ struct AddDeviceWizard: View {
     /// SF Symbol for a device type — used on the prep step header.
     private func typeIcon(_ t: DeviceType) -> String {
         switch t {
-        case .whoop4, .whoop5mg: return "applewatch.side.right"
+        case .whoop4, .whoop5, .whoop5mg: return "applewatch.side.right"
         case .hrStrap:           return "heart.circle"
         case .gymEquipment:      return "figure.run.treadmill"
         case .amazfit:           return "waveform.path.ecg.rectangle"
@@ -1224,7 +1224,7 @@ struct AddDeviceWizard: View {
 
     private func startScan(for type: DeviceType) {
         switch type {
-        case .whoop4, .whoop5mg: model.presentWhoopScan(model: type.whoopModel ?? .whoop4)
+        case .whoop4, .whoop5, .whoop5mg: model.presentWhoopScan(model: type.whoopModel ?? .whoop4)
         case .gymEquipment:      ftmsScanner.scan()
         case .amazfit, .miBand:  huamiScanner.scan()
         case .oura:              ouraScanner.scan()
@@ -1384,6 +1384,7 @@ struct AddDeviceWizard: View {
 
     private func typeTitle(_ t: DeviceType) -> String {
         switch t {
+        case .whoop5:       return "WHOOP 5.0"
         case .whoop5mg:     return "WHOOP 5.0 / MG"
         case .whoop4:       return "WHOOP 4.0"
         case .hrStrap:      return String(localized: "Heart-rate strap")

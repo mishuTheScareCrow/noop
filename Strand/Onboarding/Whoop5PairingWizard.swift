@@ -106,8 +106,9 @@ struct Whoop5PairingWizard: View {
         case .pairingMode:
             step = .connect
         case .connect:
-            UserDefaults.standard.set(WhoopModel.whoop5mg.rawValue, forKey: "selectedWhoopModel")
-            model.scan(model: .whoop5mg)
+            let targetModel: WhoopModel = WhoopModel.persisted == .whoop5mg ? .whoop5mg : .whoop5
+            UserDefaults.standard.set(targetModel.rawValue, forKey: "selectedWhoopModel")
+            model.scan(model: targetModel)
             if live.connected || live.encryptedBond { step = .hello }
         case .hello:
             guard live.encryptedBond else { return }
