@@ -29,6 +29,8 @@ struct AutoWorkoutCard: View {
     @State private var classifiedSport: ActivitySport?
     @State private var selectedSport: ActivitySport = .other
     @AppStorage(PuffinExperiment.experimentalActivityEnergyKey) private var activityEnergyShadow = false
+    /// [ADD-02] Quick-edit bottom sheet for trimming start/end, picking sport, and adding notes.
+    @State private var editSheetCandidate: DetectedWorkout?
 
     var body: some View {
         Group {
@@ -39,6 +41,27 @@ struct AutoWorkoutCard: View {
         // Re-scan whenever the data refreshes (a sync bumps refreshSeq) or the toggle flips on.
         .task(id: AutoWorkoutLoadKey(seq: repo.refreshSeq, enabled: autoDetectEnabled)) {
             await reload()
+        }
+        .sheet(item: $editSheetCandidate) { w in
+            AutoWorkoutQuickEditSheet(
+                candidate: w,
+                initialSport: activityEnergyShadow && classifiedSport != nil ? sportLabel(selectedSport) : "Running",
+                onSave: { start, end, sport, notes in
+                    saving = true
+                    handledThisSession = true
+                    editSheetCandidate = nil
+                    Task {
+                        _ = await repo.saveDetectedWorkout(start: start, end: end, sport: sport, avgHr: w.avgBpm, notes: notes)
+                        await repo.refresh()
+                        saving = false
+                    }
+                },
+                onDismiss: {
+                    editSheetCandidate = nil
+                    dismiss(w)
+                }
+            )
+            .presentationDetents([.medium, .large])
         }
     }
 
@@ -84,9 +107,9 @@ struct AutoWorkoutCard: View {
 
                 HStack(spacing: NoopMetrics.space3) {
                     Button {
-                        save(w)
+                        editSheetCandidate = w
                     } label: {
-                        Label("Save it", systemImage: "checkmark")
+                        Label("Classify & Save", systemImage: "slider.horizontal.3")
                     }
                     .buttonStyle(.borderedProminent)
                     .tint(StrandPalette.accent)
@@ -183,4 +206,86 @@ struct AutoWorkoutCard: View {
 private struct AutoWorkoutLoadKey: Equatable {
     let seq: Int
     let enabled: Bool
+}
+
+extension DetectedWorkout: @retroactive Identifiable {
+    public var id: String { "\(startSec)-\(endSec)" }
+}
+
+/// [ADD-02] Quick-edit bottom sheet to pick workout type, trim start/end times, and add notes.
+private struct AutoWorkoutQuickEditSheet: View {
+    let candidate: DetectedWorkout
+    let onSave: (Date, Date, String, String?) -> Void
+    let onDismiss: () -> Void
+
+    @State private var sport: String
+    @State private var startTime: Date
+    @State private var endTime: Date
+    @State private var notes: String = ""
+
+    private let sportOptions = [
+        "Running", "Cycling", "Walking", "Strength Training",
+        "HIIT", "Yoga", "Swimming", "Rowing", "Workout"
+    ]
+
+    init(candidate: DetectedWorkout,
+         initialSport: String,
+         onSave: @escaping (Date, Date, String, String?) -> Void,
+         onDismiss: @escaping () -> Void) {
+        self.candidate = candidate
+        self.onSave = onSave
+        self.onDismiss = onDismiss
+        _sport = State(initialValue: initialSport)
+        _startTime = State(initialValue: Date(timeIntervalSince1970: TimeInterval(candidate.startSec)))
+        _endTime = State(initialValue: Date(timeIntervalSince1970: TimeInterval(candidate.endSec)))
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("Activity Type") {
+                    Picker("Workout", selection: $sport) {
+                        ForEach(sportOptions, id: \.self) { option in
+                            Text(option).tag(option)
+                        }
+                    }
+                }
+                Section("Trim Time") {
+                    DatePicker("Start", selection: $startTime, in: ...endTime, displayedComponents: [.date, .hourAndMinute])
+                    DatePicker("End", selection: $endTime, in: startTime..., displayedComponents: [.date, .hourAndMinute])
+                    HStack {
+                        Text("Avg Heart Rate")
+                        Spacer()
+                        Text("\(candidate.avgBpm) bpm")
+                            .font(StrandFont.bodyNumber)
+                            .foregroundStyle(StrandPalette.textSecondary)
+                    }
+                }
+                Section("Notes") {
+                    TextField("Optional notes (effort, route, how you felt)", text: $notes, axis: .vertical)
+                        .lineLimit(2...4)
+                }
+                Section {
+                    Button("Dismiss Suggestion", role: .destructive) {
+                        onDismiss()
+                    }
+                }
+            }
+            .navigationTitle("Classify Activity")
+            #if os(iOS)
+            .navigationBarTitleDisplayMode(.inline)
+            #endif
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { onDismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save") {
+                        onSave(startTime, endTime, sport, notes)
+                    }
+                    .disabled(endTime <= startTime)
+                }
+            }
+        }
+    }
 }

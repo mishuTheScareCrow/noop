@@ -45,8 +45,11 @@ struct LiquidTodayView: View {
     @State private var showLiveSession = false
     /// [UPD-02] Tier 2 drill-down sheet (sparklines, granular vitals, 7d/30d/6m breakdowns, formulas).
     @State private var showTier2Breakdown = false
-    /// [UPD-04] Expandable "How this is calculated" coaching methodology sheet.
-    @State private var showCoachingMethodology = false
+    /// [ADD-03] Tap-to-drill-down vital sign from the 5-metric Health Monitor card.
+    @State private var selectedVital: BodyVitalReading?
+    /// [ADD-01] Morning journal prompt modal state + snooze day key.
+    @State private var showMorningJournal = false
+    @AppStorage("noop.morningJournalSnoozedDay") private var morningJournalSnoozedDay = ""
 
     /// Live Sessions (silent guardian) beta gate — the SAME key the Settings toggle writes. Default ON
     /// (the entry is BETA-labelled in-UI); off removes the Start-session control entirely.
@@ -195,6 +198,10 @@ struct LiquidTodayView: View {
                     baselineProgressBanner
                     // [UPD-02] / [UPD-04] Single bold daily coaching recommendation banner.
                     coachingRecommendationBanner
+                    // [ADD-02] Auto-detected activity confirmation card (shows only when a candidate exists).
+                    AutoWorkoutCard()
+                    // [ADD-03] Compact 5-row Health Monitor traffic-light card.
+                    healthMonitorCard
                     // [UPD-02] Compact activity cards anchored by a bold duration badge on the left.
                     lastWorkoutsSection
                     // [UPD-02] Tier 2 drill-down entry (moves 14-day sparklines, raw vitals, and zone charts off Tier 1).
@@ -233,6 +240,26 @@ struct LiquidTodayView: View {
         }
         .sheet(isPresented: $showTier2Breakdown) {
             tier2BreakdownSheet
+        }
+        .sheet(item: $selectedVital) { vital in
+            vitalDrillDownSheet(vital)
+        }
+        .sheet(isPresented: $showMorningJournal) {
+            MorningJournalPromptSheet(
+                dayKey: selectedDayKey,
+                recoveryPct: displayDay?.recovery.map { Int($0.rounded()) },
+                onDismiss: {
+                    morningJournalSnoozedDay = selectedDayKey
+                    showMorningJournal = false
+                },
+                onSnooze: {
+                    morningJournalSnoozedDay = selectedDayKey
+                    showMorningJournal = false
+                }
+            )
+        }
+        .task(id: "\(selectedDayKey)-\(displayDay?.recovery ?? -1)") {
+            await maybePromptMorningJournal()
         }
         .sheet(isPresented: $showCustomise) {
             DashboardCardsEditorSheet(selectionRaw: $dashboardCardsRaw)
@@ -970,6 +997,129 @@ struct LiquidTodayView: View {
                     .foregroundStyle(StrandPalette.textPrimary)
                     .fixedSize(horizontal: false, vertical: true)
             }
+        }
+    }
+
+    // MARK: - [ADD-03] Health Monitor (5-Metric Baseline Traffic Light)
+
+    private var healthMonitorCard: some View {
+        let vitals = BodyVitalSigns.readings(days: repo.days, today: repo.today, temperatureUnit: .celsius)
+        return VStack(alignment: .leading, spacing: 8) {
+            sectionHead("Health Monitor", trailing: "30d Baseline")
+            card {
+                VStack(spacing: 0) {
+                    ForEach(Array(vitals.enumerated()), id: \.element.id) { idx, v in
+                        Button {
+                            selectedVital = v
+                        } label: {
+                            HStack(spacing: 10) {
+                                Text(v.label)
+                                    .font(StrandFont.subhead)
+                                    .foregroundStyle(StrandPalette.textPrimary)
+                                Spacer()
+                                Text(v.formattedValue ?? "—")
+                                    .font(StrandFont.subheadNumber)
+                                    .foregroundStyle(StrandPalette.textSecondary)
+                                trafficLightPill(for: v.banding.band)
+                            }
+                            .padding(.vertical, 9)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        if idx < vitals.count - 1 {
+                            Divider().overlay(StrandPalette.hairline)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func trafficLightPill(for band: VitalBands.Band) -> some View {
+        switch band {
+        case .inRange:
+            Text("Within Range")
+                .font(StrandFont.overlineScaled(9))
+                .foregroundStyle(StrandPalette.statusPositive)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 3)
+                .background(Capsule().fill(StrandPalette.statusPositive.opacity(0.14)))
+        case .outOfRange:
+            Text("Out of Range")
+                .font(StrandFont.overlineScaled(9))
+                .foregroundStyle(StrandPalette.statusWarning)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 3)
+                .background(Capsule().fill(StrandPalette.statusWarning.opacity(0.16)))
+        case .noData:
+            Text("Calibrating")
+                .font(StrandFont.overlineScaled(9))
+                .foregroundStyle(StrandPalette.textTertiary)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 3)
+                .background(Capsule().fill(StrandPalette.surfaceInset))
+        }
+    }
+
+    private func vitalDrillDownSheet(_ v: BodyVitalReading) -> some View {
+        NavigationStack {
+            VStack(alignment: .leading, spacing: 16) {
+                card {
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack {
+                            Text(v.label)
+                                .font(StrandFont.headline)
+                                .foregroundStyle(StrandPalette.textPrimary)
+                            Spacer()
+                            trafficLightPill(for: v.banding.band)
+                        }
+                        Text(v.formattedValue ?? "—")
+                            .font(StrandFont.display(42))
+                            .foregroundStyle(v.accent)
+                        Text(v.stateCaption)
+                            .font(StrandFont.caption)
+                            .foregroundStyle(StrandPalette.textSecondary)
+                    }
+                }
+                if let trail = v.sparkline, trail.count >= 2 {
+                    card {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text("14-DAY TREND")
+                                .font(StrandFont.overline)
+                                .tracking(StrandFont.overlineTracking)
+                                .foregroundStyle(StrandPalette.textSecondary)
+                            Sparkline(values: trail, gradient: Gradient(colors: [v.accent.opacity(0.7), v.accent]))
+                                .frame(height: 110)
+                        }
+                    }
+                }
+                Spacer()
+            }
+            .padding(16)
+            .background(StrandPalette.surfaceBase.ignoresSafeArea())
+            .navigationTitle(v.label)
+            #if os(iOS)
+            .navigationBarTitleDisplayMode(.inline)
+            #endif
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") { selectedVital = nil }
+                }
+            }
+        }
+    }
+
+    private func maybePromptMorningJournal() async {
+        guard selectedDayOffset == 0,
+              displayDay?.recovery != nil,
+              morningJournalSnoozedDay != selectedDayKey else { return }
+        let hour = Calendar.current.component(.hour, from: Date())
+        guard hour >= 5 && hour < 14 else { return }
+        let existing = await repo.nativeJournalAnswers(day: selectedDayKey)
+        let mood = await repo.mood(day: selectedDayKey)
+        if existing.isEmpty && mood == nil {
+            showMorningJournal = true
         }
     }
 

@@ -2366,6 +2366,35 @@ final class Repository: ObservableObject {
         return true
     }
 
+    /// [ADD-02] Save an auto-detected workout with user-trimmed start/end bounds, sport type, and notes.
+    @discardableResult
+    func saveDetectedWorkout(start: Date, end: Date, sport: String, avgHr: Int, notes: String?) async -> Bool {
+        let durationMin = max(1, Int(end.timeIntervalSince(start) / 60))
+        let trimmedNotes = notes?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let cleanNotes = (trimmedNotes?.isEmpty == false) ? trimmedNotes : nil
+        guard let row = WorkoutSource.buildManualRow(start: start, durationMin: durationMin,
+                                                     sport: sport, avgHr: avgHr,
+                                                     energyKcal: nil, notes: cleanNotes) else { return false }
+        await saveManualWorkout(row)
+        return true
+    }
+
+    /// [ADD-02] Run after BLE backfill/sync windows complete; deduplicates by span token so the same
+    /// detected activity window never fires a local notification twice.
+    func autoDetectAndNotifyIfNeeded() async {
+        guard let w = await autoDetectCandidate() else { return }
+        let token = autoDetectToken(w)
+        let key = "noop.autoDetectNotifiedTokens"
+        var notified = UserDefaults.standard.stringArray(forKey: key) ?? []
+        guard !notified.contains(token) else { return }
+        notified.append(token)
+        if notified.count > 100 { notified.removeFirst(notified.count - 100) }
+        UserDefaults.standard.set(notified, forKey: key)
+        await MainActor.run {
+            LocalNotificationEngine.notifyAutoWorkoutDetected(durationMinutes: w.durationMin, workoutId: token)
+        }
+    }
+
     /// DISMISS a suggested window: record its span durably so it never re-prompts. Idempotent.
     /// Prunes the stored list on every add (drop spans older than ~30 days + hard-cap to 200 most-recent)
     /// so it can never grow unbounded. Byte-mirrored in the Android `AutoWorkoutPrefs.dismiss`.

@@ -400,6 +400,7 @@ final class AppModel: ObservableObject {
                 // last run, instead of re-reading ~21×54 h of HR every 15 min on a big-import library. A new
                 // sample (the heal above, or a sync) moves the fingerprint and the tick rescores as before.
                 await self.intelligence.analyzeRecent(force: false)
+                await self.repo.autoDetectAndNotifyIfNeeded()
                 if let today = self.repo.today,
                    let rec = today.recovery,
                    let sleepMin = today.totalSleepMin, sleepMin > 0 {

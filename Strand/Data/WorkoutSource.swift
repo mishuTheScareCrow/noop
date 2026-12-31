@@ -316,7 +316,7 @@ enum WorkoutSource: Equatable {
     /// caller — where v1.67's live sessions live). Returns nil when the input can't make an honest row.
     /// strain/zones stay nil: with no captured HR window an APPROXIMATE strain is never fabricated.
     static func buildManualRow(start: Date, durationMin: Int, sport: String,
-                               avgHr: Int?, energyKcal: Double?, now: Date = Date()) -> WorkoutRow? {
+                               avgHr: Int?, energyKcal: Double?, notes: String? = nil, now: Date = Date()) -> WorkoutRow? {
         guard durationMin > 0, durationMin <= 24 * 60 else { return nil }
         let trimmed = sport.trimmingCharacters(in: .whitespaces)
         guard !trimmed.isEmpty, start <= now else { return nil }
@@ -327,7 +327,7 @@ enum WorkoutSource: Equatable {
         return WorkoutRow(startTs: s, endTs: s + durationMin * 60, sport: trimmed, source: "manual",
                           durationS: Double(durationMin) * 60, energyKcal: energyKcal,
                           avgHr: avgHr, maxHr: nil, strain: nil, distanceM: nil,
-                          zonesJSON: nil, notes: nil)
+                          zonesJSON: nil, notes: notes)
     }
 }
 

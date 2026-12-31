@@ -81,6 +81,7 @@ private struct HealthSectionsStack: View {
             // so it is unaffected by live HR ticks.
             VitalsSection()
             HealthBaselineFlagsSection()
+            RollingHabitImpactSection()
             // v5 skin-temperature suite: the illness "heads-up", body clock, and (opt-in) cycle
             // awareness, each driven by a pure StrandAnalytics engine result the analytics pass
             // computed and AppModel publishes. Its own view depending on `model` + `repo`.
