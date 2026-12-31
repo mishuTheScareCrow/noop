@@ -62,6 +62,7 @@ struct AutoWorkoutCard: View {
                 }
             )
             .presentationDetents([.medium, .large])
+            .strandGlassSheetChrome()
         }
     }
 

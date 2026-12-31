@@ -3792,4 +3792,21 @@ extension BLEManager: @preconcurrency CBPeripheralDelegate {
             state.strapFirmware = fw
         }
     }
+
+    /// Cleanly disconnect and clear cached peripheral metadata in `UserDefaults` without touching
+    /// historical SQLite health metrics or rollups.
+    public func forgetAndClearCachedMetadata(forPeripheralId uuidString: String?) {
+        disconnect()
+        preferredPeripheralUUID = nil
+        lastBondedPeripheralUUID = nil
+        connectedPeripheralUUID = nil
+        if let uuidString, let uuid = UUID(uuidString: uuidString) {
+            UserDefaults.standard.removeObject(forKey: Self.metadataDefaultsKey(for: uuid))
+        }
+        state.resolvedDeviceName = nil
+        state.resolvedModelName = nil
+        state.resolvedSerialPrefix = nil
+        state.strapFirmware = nil
+        state.advertisingName = nil
+    }
 }

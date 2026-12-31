@@ -243,6 +243,7 @@ struct LiquidTodayView: View {
         }
         .sheet(item: $selectedVital) { vital in
             vitalDrillDownSheet(vital)
+                .strandGlassSheetChrome()
         }
         .sheet(isPresented: $showMorningJournal) {
             MorningJournalPromptSheet(
@@ -257,6 +258,7 @@ struct LiquidTodayView: View {
                     showMorningJournal = false
                 }
             )
+            .strandGlassSheetChrome()
         }
         .task(id: "\(selectedDayKey)-\(displayDay?.recovery ?? -1)") {
             await maybePromptMorningJournal()
@@ -442,7 +444,8 @@ struct LiquidTodayView: View {
     }
 
     private var heroCard: some View {
-        Group {
+        let ambientTint = displayDay?.recovery.map { StrandPalette.recoveryColor($0) } ?? StrandPalette.accent
+        return Group {
             if liquidHeroVessels {
                 heroVessels
             } else {
@@ -451,6 +454,15 @@ struct LiquidTodayView: View {
         }
         .padding(.top, 6)
         .padding(.bottom, 2)
+        .background(
+            RadialGradient(
+                colors: [ambientTint.opacity(0.11), Color.clear],
+                center: .center,
+                startRadius: 10,
+                endRadius: 180
+            )
+            .allowsHitTesting(false)
+        )
     }
 
     /// Legacy liquid vessels — one Settings switch away from the default rings.
@@ -1216,10 +1228,7 @@ struct LiquidTodayView: View {
         content()
             .padding(16)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(
-                RoundedRectangle(cornerRadius: 18, style: .continuous)
-                    .fill(StrandPalette.surfaceRaised)
-            )
+            .strandGlassCard(cornerRadius: 18)
     }
 
     // MARK: - Data
@@ -1798,8 +1807,7 @@ private struct LiquidSyncStatusPill: View {
             }
             .padding(.horizontal, 10)
             .padding(.vertical, 5)
-            .background(Capsule().fill(StrandPalette.surfaceRaised))
-            .overlay(Capsule().strokeBorder(StrandPalette.hairline, lineWidth: 1))
+            .strandGlassCapsule()
         }
         .buttonStyle(.plain)
         .accessibilityLabel(labelText)

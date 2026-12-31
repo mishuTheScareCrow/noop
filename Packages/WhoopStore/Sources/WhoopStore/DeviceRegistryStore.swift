@@ -63,6 +63,18 @@ public struct DeviceRegistryStore: Sendable {
         }
     }
 
+    /// Clear cached BLE identity/metadata on a `pairedDevice` row for Forget & Re-pair without
+    /// deleting any recorded health metrics or daily rollups.
+    public func clearPeripheralIdentity(_ id: String) throws {
+        try dbQueue.write { db in
+            try db.execute(sql: """
+                UPDATE pairedDevice
+                SET peripheralId = NULL, serialPrefix = NULL, firmwareVersion = NULL
+                WHERE id = ?
+            """, arguments: [id])
+        }
+    }
+
     /// Find the registry row that has adopted a given BLE peripheral, if any. Used to map a
     /// connected CBPeripheral back to its `PairedDevice` so multiple straps stay distinct.
     public func device(forPeripheralId peripheralId: String) throws -> PairedDevice? {

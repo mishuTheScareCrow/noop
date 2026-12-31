@@ -97,6 +97,11 @@ final class DeviceRegistry: ObservableObject {
         reload()
     }
 
+    func clearPeripheralIdentity(_ id: String) {
+        try? store.clearPeripheralIdentity(id)
+        reload()
+    }
+
     /// Find the paired device that has adopted a given BLE peripheral, if any. A plain read of the
     /// store (no reload) — returns nil on any error or when no row has adopted that peripheral yet.
     func device(forPeripheralId peripheralId: String) -> PairedDevice? {

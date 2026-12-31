@@ -59,6 +59,9 @@ private struct DevicesContent: View {
     @State private var deleteDataTarget: PairedDevice?
     /// After removing the ACTIVE device with other devices still paired, prompt to pick a new active one.
     @State private var pickNewActive = false
+    /// Troubleshooting / Forget & Re-pair confirmation + checklist.
+    @State private var showForgetConfirm = false
+    @State private var showRepairChecklist = false
 
     private var activeDevices: [PairedDevice] { registry.devices.filter { $0.status != .archived } }
     private var removedDevices: [PairedDevice] { registry.devices.filter { $0.status == .archived } }
@@ -148,6 +151,8 @@ private struct DevicesContent: View {
 
             if !removedDevices.isEmpty { removedSection }
 
+            troubleshootingSection
+
             whoopFirstFooter
         }
         // Add a device — guided, branching wizard (asks the device TYPE first, then runs the right
@@ -161,6 +166,20 @@ private struct DevicesContent: View {
             Whoop5PairingWizard(onFinished: { showWhoop5Wizard = false })
                 .environmentObject(model)
                 .environmentObject(live)
+        }
+        .alert("Forget & Re-pair Strap?", isPresented: $showForgetConfirm) {
+            Button("Cancel", role: .cancel) { }
+            Button("Forget Strap", role: .destructive) {
+                if let active = activeDevices.first(where: { $0.status == .active }) {
+                    model.ble.forgetAndClearCachedMetadata(forPeripheralId: active.peripheralId)
+                    registry.clearPeripheralIdentity(active.id)
+                } else {
+                    model.ble.forgetAndClearCachedMetadata(forPeripheralId: nil)
+                }
+                showRepairChecklist = true
+            }
+        } message: {
+            Text("This cleanly disconnects your strap and clears its cached Bluetooth identifier. Your historical health metrics, sleep sessions, workouts, and journal entries in SQLite will NOT be deleted.")
         }
         // Switch confirm
         .alert("Make this your active strap?",
@@ -255,6 +274,68 @@ private struct DevicesContent: View {
                     onRemove: nil,
                     onReAdd: { registry.setActive(device.id) },
                     onDeleteData: { deleteDataTarget = device })
+            }
+        }
+    }
+
+    private var troubleshootingSection: some View {
+        VStack(alignment: .leading, spacing: NoopMetrics.gap) {
+            sectionHead("TROUBLESHOOTING / RESET", trailing: "Safe")
+            NoopCard {
+                VStack(alignment: .leading, spacing: 14) {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Button {
+                            // Disabled: REBOOT_STRAP (29) / POWER_CYCLE_STRAP (32) are excluded from WhoopCommand.
+                        } label: {
+                            HStack {
+                                Label("Reboot Strap", systemImage: "arrow.clockwise")
+                                    .font(StrandFont.subhead.weight(.semibold))
+                                Spacer()
+                                Text("Unavailable")
+                                    .font(StrandFont.caption)
+                            }
+                            .foregroundStyle(StrandPalette.textTertiary)
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(true)
+
+                        Text("Hardware reboot opcodes (REBOOT_STRAP 29 / POWER_CYCLE_STRAP 32) are intentionally excluded from NOOP's safe command set to avoid risking unverified firmware states.")
+                            .font(StrandFont.footnote)
+                            .foregroundStyle(StrandPalette.textTertiary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+
+                    Divider().overlay(StrandPalette.hairline)
+
+                    VStack(alignment: .leading, spacing: 8) {
+                        NoopButton("Forget & Re-pair Strap", systemImage: "link.badge.minus", kind: .secondary, fullWidth: true) {
+                            showForgetConfirm = true
+                        }
+                        Text("Disconnects and clears cached peripheral metadata without deleting any historical health data.")
+                            .font(StrandFont.footnote)
+                            .foregroundStyle(StrandPalette.textTertiary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+
+                    if showRepairChecklist {
+                        Divider().overlay(StrandPalette.hairline)
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text("NEXT STEPS TO RE-PAIR")
+                                .font(StrandFont.overlineScaled(9))
+                                .tracking(StrandFont.overlineTracking)
+                                .foregroundStyle(StrandPalette.accent)
+                            Text("1. Open Settings → Bluetooth and tap Forget This Device on your WHOOP.")
+                                .font(StrandFont.caption)
+                                .foregroundStyle(StrandPalette.textSecondary)
+                            Text("2. Tap the strap repeatedly until its LEDs flash blue (pairing mode).")
+                                .font(StrandFont.caption)
+                                .foregroundStyle(StrandPalette.textSecondary)
+                            Text("3. Return here and tap Scan / Connect.")
+                                .font(StrandFont.caption)
+                                .foregroundStyle(StrandPalette.textSecondary)
+                        }
+                    }
+                }
             }
         }
     }

@@ -572,8 +572,7 @@ private struct FloatingTabBar: View {
         }
         .padding(.vertical, 6)
         .padding(.horizontal, 6)
-        .background(StrandPalette.surfaceRaised, in: Capsule())
-        .overlay(Capsule().strokeBorder(Color.white.opacity(0.06), lineWidth: 0.5))
+        .strandGlassCapsule()
         .shadow(color: .black.opacity(0.28), radius: 16, x: 0, y: 6)
         .padding(.horizontal, 16)
         .padding(.bottom, 4)
