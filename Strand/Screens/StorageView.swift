@@ -1,39 +1,39 @@
 import SwiftUI
 import StrandDesign
+import WhoopStore
 
-/// #590 — on-device storage diagnostics. iOS users saw "Documents & Data" balloon to ~19 GB after an
-/// Apple Health import: the document picker's `asCopy:true` duplicate sat in `Documents/Inbox/` forever
-/// and the WAL never truncated. AppModel now reclaims both automatically (Inbox cleanup on import +
-/// launch, WAL truncate after each import); this screen makes the footprint VISIBLE and gives a manual
-/// "Clean up now" escape hatch for anyone who already grew a backlog before the fix shipped.
-///
-/// Read-only otherwise: it shows the database size, the leftover Inbox size, and any stranded import
-/// temp files. The button purges Inbox + temp and truncates the WAL — never touches live rows.
+/// #590 & [OPT-01] — on-device storage diagnostics, retention policy, and SQLite compaction.
 struct StorageView: View {
     @EnvironmentObject var model: AppModel
 
+    @AppStorage(AppModel.storageRetentionDaysKey) private var retentionDays = 90
     @State private var report: AppModel.StorageReport?
+    @State private var stats: WhoopStore.StorageStatsReport?
     @State private var loading = true
     @State private var cleaning = false
     @State private var lastCleanedSummary: String?
 
     var body: some View {
         ScreenScaffold(title: "Storage",
-                       subtitle: "Where NOOP's on-device space is going, and a one-tap clean-up.") {
+                       subtitle: "Where NOOP's on-device space is going, retention policy, and SQLite compaction.") {
             VStack(alignment: .leading, spacing: NoopMetrics.sectionSpacing) {
                 if loading && report == nil {
                     StatePill("Measuring…", tone: .accent, pulsing: true)
                         .staggeredAppear(index: 0)
                 } else if let report {
                     breakdownCard(report).staggeredAppear(index: 0)
-                    cleanUpCard(report).staggeredAppear(index: 1)
+                    retentionCard.staggeredAppear(index: 1)
+                    if let stats, !stats.tables.isEmpty {
+                        tableBreakdownCard(stats).staggeredAppear(index: 2)
+                    }
+                    cleanUpCard(report).staggeredAppear(index: 3)
                 } else {
                     DataPendingNote(title: "Storage unavailable",
                                     message: "Couldn't read the local store right now. Try again in a moment.",
                                     symbol: "internaldrive")
                         .staggeredAppear(index: 0)
                 }
-                explainerCard.staggeredAppear(index: 2)
+                explainerCard.staggeredAppear(index: 4)
             }
         }
         .task { await load() }
@@ -64,20 +64,71 @@ struct StorageView: View {
                     bytes: r.importTemp,
                     tint: r.importTemp > 0 ? StrandPalette.statusWarning : StrandPalette.textTertiary,
                     note: r.importTemp > 0 ? "Reclaimable" : nil)
+                Divider().overlay(StrandPalette.hairline)
+                row(icon: "arrow.triangle.2.circlepath",
+                    label: "Reclaimable SQLite space",
+                    bytes: stats?.reclaimableBytes ?? 0,
+                    tint: (stats?.reclaimableBytes ?? 0) > 0 ? StrandPalette.statusWarning : StrandPalette.textTertiary,
+                    note: (stats?.reclaimableBytes ?? 0) > 0 ? "Reclaimable via VACUUM" : nil)
+            }
+        }
+    }
+
+    private var retentionCard: some View {
+        StrandCard {
+            VStack(alignment: .leading, spacing: NoopMetrics.cardInnerSpacing) {
+                Text("Raw Sample Retention")
+                    .font(StrandFont.headline)
+                    .foregroundStyle(StrandPalette.textPrimary)
+                Text("Daily summaries, sleep sessions, workouts, HRV baselines, and journal entries are kept forever. High-frequency raw samples older than the window are pruned only after their daily summary is verified.")
+                    .font(StrandFont.caption)
+                    .foregroundStyle(StrandPalette.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                Picker("Retention", selection: $retentionDays) {
+                    Text("30 Days").tag(30)
+                    Text("90 Days").tag(90)
+                    Text("Forever").tag(0)
+                }
+                .pickerStyle(.segmented)
+            }
+        }
+    }
+
+    private func tableBreakdownCard(_ s: WhoopStore.StorageStatsReport) -> some View {
+        StrandCard {
+            VStack(alignment: .leading, spacing: 10) {
+                Text("Per-Table Breakdown")
+                    .font(StrandFont.headline)
+                    .foregroundStyle(StrandPalette.textPrimary)
+                ForEach(s.tables.prefix(8)) { item in
+                    HStack {
+                        Text(item.table)
+                            .font(StrandFont.mono(12))
+                            .foregroundStyle(StrandPalette.textPrimary)
+                        Spacer()
+                        Text("\(item.rowCount) rows")
+                            .font(StrandFont.captionNumber)
+                            .foregroundStyle(StrandPalette.textTertiary)
+                        Text(Self.format(item.estimatedBytes))
+                            .font(StrandFont.captionNumber)
+                            .foregroundStyle(StrandPalette.textSecondary)
+                            .frame(width: 72, alignment: .trailing)
+                    }
+                }
             }
         }
     }
 
     private func cleanUpCard(_ r: AppModel.StorageReport) -> some View {
-        let reclaimable = r.inbox + r.importTemp
+        let reclaimable = r.inbox + r.importTemp + (stats?.reclaimableBytes ?? 0)
         return StrandCard {
             VStack(alignment: .leading, spacing: NoopMetrics.cardInnerSpacing) {
-                Text("Clean up")
+                Text("Compact & Optimize")
                     .font(StrandFont.headline)
                     .foregroundStyle(StrandPalette.textPrimary)
                 Text(reclaimable > 0
-                     ? "There's about \(Self.format(reclaimable)) of leftover import scratch space to reclaim. This never removes your imported data."
-                     : "Nothing to reclaim right now. NOOP already cleans up import scratch space automatically.")
+                     ? "About \(Self.format(reclaimable)) can be reclaimed from import scratch files and SQLite free pages. Daily summaries and journal entries are never removed."
+                     : "Database and scratch directories are clean. You can still run compaction after changing retention.")
                     .font(StrandFont.subhead)
                     .foregroundStyle(StrandPalette.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -93,12 +144,12 @@ struct StorageView: View {
                 } label: {
                     HStack(spacing: NoopMetrics.space2) {
                         if cleaning { ProgressView().controlSize(.small) }
-                        Text(cleaning ? "Cleaning up…" : "Clean up now")
+                        Text(cleaning ? "Compacting & Optimizing…" : "Compact & Optimize Storage")
                     }
                 }
                 .buttonStyle(NoopButtonStyle(.primary, fullWidth: true))
-                .disabled(cleaning || reclaimable == 0)
-                .accessibilityLabel("Clean up leftover import files")
+                .disabled(cleaning)
+                .accessibilityLabel("Compact and optimize storage")
             }
         }
     }
@@ -141,20 +192,21 @@ struct StorageView: View {
 
     private func load() async {
         loading = true
-        let r = await model.storageReport()
-        report = r
+        async let r = model.storageReport()
+        async let s = model.tableStorageStats()
+        report = await r
+        stats = await s
         loading = false
     }
 
     private func cleanUp() async {
         guard !cleaning else { return }
         cleaning = true
-        let before = (report?.inbox ?? 0) + (report?.importTemp ?? 0)
-        let r = await model.cleanUpStorage()
-        let after = r.inbox + r.importTemp
-        let freed = max(0, before - after)
-        report = r
-        lastCleanedSummary = freed > 0 ? String(localized: "Reclaimed \(Self.format(freed)).") : String(localized: "Already clean.")
+        let result = await model.compactAndOptimizeStorage(retentionDays: retentionDays)
+        report = result.report
+        stats = await model.tableStorageStats()
+        let freed = max(0, result.beforeBytes - result.afterBytes)
+        lastCleanedSummary = "Compacted \(Self.format(result.beforeBytes)) → \(Self.format(result.afterBytes)) (freed \(Self.format(freed)), pruned \(result.prunedRows) raw rows)."
         cleaning = false
     }
 

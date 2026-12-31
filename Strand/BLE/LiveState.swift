@@ -318,6 +318,10 @@ public final class LiveState: ObservableObject {
     /// True while a historical offload session is running, so screens can say "Syncing strap
     /// history…" instead of presenting half-loaded data as final (#77).
     @Published public var backfilling = false
+    /// Estimated backfill progress (0.0...1.0) when oldest/newest bounds are known, or nil.
+    @Published public var backfillProgress: Double? = nil
+    /// Timestamp of the most recent unexpected disconnect (nil while connected).
+    @Published public var lastDisconnectedAt: Date? = nil
     /// Chunks acked during the current offload session — an honest progress signal (total pending is
     /// unknowable from the protocol, so a count, never a percent).
     @Published public var syncChunksThisSession: Int = 0

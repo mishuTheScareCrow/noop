@@ -178,6 +178,112 @@ public actor WhoopStore {
         return found ? total : nil
     }
 
+    // MARK: - [OPT-01] Storage Stats, Retention Pruning & SQLite Compaction
+
+    public struct TableStorageStat: Sendable, Identifiable {
+        public let table: String
+        public let rowCount: Int
+        public let estimatedBytes: Int64
+        public var id: String { table }
+    }
+
+    public struct StorageStatsReport: Sendable {
+        public let totalBytes: Int64
+        public let reclaimableBytes: Int64
+        public let tables: [TableStorageStat]
+    }
+
+    /// Measure row counts and estimated byte sizes per table, plus SQLite freelist + WAL reclaimable space.
+    public func tableStorageStats() async -> StorageStatsReport {
+        let totalBytes = await databaseFileSizeBytes() ?? 0
+        let base = dbWriter.path
+        let walBytes: Int64 = (base != ":memory:" && !base.isEmpty)
+            ? ((try? FileManager.default.attributesOfItem(atPath: base + "-wal"))?[.size] as? NSNumber)?.int64Value ?? 0
+            : 0
+
+        let specs: [(table: String, bytesPerRow: Int64)] = [
+            ("hrSample", 28),
+            ("rrInterval", 32),
+            ("event", 120),
+            ("gravitySample", 48),
+            ("spo2Sample", 36),
+            ("skinTempSample", 28),
+            ("respSample", 28),
+            ("ppgHrSample", 36),
+            ("stepSample", 28),
+            ("rawBatch", 2048),
+            ("dailyMetric", 180),
+            ("sleepSession", 256),
+            ("workout", 220),
+            ("journal", 96),
+        ]
+
+        let result: (freelistBytes: Int64, stats: [TableStorageStat]) = (try? syncRead { db in
+            let pageSize = Int64(try Int.fetchOne(db, sql: "PRAGMA page_size") ?? 4096)
+            let freelist = Int64(try Int.fetchOne(db, sql: "PRAGMA freelist_count") ?? 0)
+            var out: [TableStorageStat] = []
+            for spec in specs {
+                let count = (try? Int.fetchOne(db, sql: "SELECT COUNT(*) FROM \(spec.table)")) ?? 0
+                if count > 0 {
+                    out.append(TableStorageStat(
+                        table: spec.table,
+                        rowCount: count,
+                        estimatedBytes: Int64(count) * spec.bytesPerRow
+                    ))
+                }
+            }
+            out.sort { $0.estimatedBytes > $1.estimatedBytes }
+            return (pageSize * freelist, out)
+        }) ?? (0, [])
+
+        return StorageStatsReport(
+            totalBytes: totalBytes,
+            reclaimableBytes: result.freelistBytes + walBytes,
+            tables: result.stats
+        )
+    }
+
+    /// Prune high-frequency raw sample rows older than `retentionDays` ONLY when a corresponding
+    /// `dailyMetric` summary row exists for that `(deviceId, localDay)`. Daily rollups, sleep sessions,
+    /// workouts, HRV summaries, and journal entries are never touched. Returns total deleted row count.
+    public func pruneOldRawSamples(retentionDays: Int) async throws -> Int {
+        guard retentionDays > 0 else { return 0 }
+        let cutoffTs = Int(Date().timeIntervalSince1970) - retentionDays * 86_400
+        let rawTables = [
+            "hrSample", "rrInterval", "event", "gravitySample",
+            "spo2Sample", "skinTempSample", "respSample"
+        ]
+        return try syncWrite { db in
+            var deleted = 0
+            for table in rawTables {
+                try db.execute(sql: """
+                    DELETE FROM \(table)
+                    WHERE ts < ?
+                      AND EXISTS (
+                          SELECT 1 FROM dailyMetric d
+                          WHERE d.deviceId = \(table).deviceId
+                            AND d.day = date(\(table).ts, 'unixepoch', 'localtime')
+                      )
+                """, arguments: [cutoffTs])
+                deleted += db.changesCount
+            }
+            return deleted
+        }
+    }
+
+    /// [OPT-01] Run `PRAGMA wal_checkpoint(TRUNCATE);` followed by `VACUUM;` using GRDB's exclusive
+    /// barrier so concurrent WAL readers finish cleanly and no transaction wraps `VACUUM`.
+    public func compactDatabase() async throws {
+        try compactDatabaseImpl()
+    }
+
+    private func compactDatabaseImpl() throws {
+        try dbWriter.barrierWriteWithoutTransaction { db in
+            try db.execute(sql: "PRAGMA wal_checkpoint(TRUNCATE)")
+            try db.execute(sql: "VACUUM")
+        }
+    }
+
     // MARK: - Introspection (used by tests)
 
     public func tableNames() async throws -> Set<String> {

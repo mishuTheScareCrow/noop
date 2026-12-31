@@ -331,6 +331,7 @@ struct LiquidTodayView: View {
                 .buttonStyle(.plain)
                 .accessibilityLabel("Profile and settings")
                 Spacer(minLength: 0)
+                LiquidSyncStatusPill()
                 LiquidBatteryButton()
             }
             dayStepper
@@ -1623,5 +1624,57 @@ private extension View {
             LiveSessionView(onClose: { isPresented.wrappedValue = false })
         }
         #endif
+    }
+}
+
+/// [UPD-03] Persistent, non-intrusive sync status pill in the Home top header.
+/// Isolated as its own leaf observing `LiveState` so 1 Hz ticks do not re-render `LiquidTodayView`.
+private struct LiquidSyncStatusPill: View {
+    @EnvironmentObject private var live: LiveState
+    @EnvironmentObject private var model: AppModel
+
+    var body: some View {
+        Button {
+            if !live.connected { model.scan() }
+        } label: {
+            HStack(spacing: 5) {
+                Circle()
+                    .fill(dotColor)
+                    .frame(width: 6, height: 6)
+                Text(labelText)
+                    .font(StrandFont.captionNumber)
+                    .foregroundStyle(StrandPalette.textSecondary)
+                    .lineLimit(1)
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 5)
+            .background(Capsule().fill(StrandPalette.surfaceRaised))
+            .overlay(Capsule().strokeBorder(StrandPalette.hairline, lineWidth: 1))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(labelText)
+    }
+
+    private var dotColor: Color {
+        if live.backfilling { return StrandPalette.accent }
+        if live.connected { return StrandPalette.statusPositive }
+        return StrandPalette.statusCritical
+    }
+
+    private var labelText: String {
+        if live.backfilling {
+            if let p = live.backfillProgress {
+                return "Catching up \(Int((p * 100).rounded()))%"
+            }
+            return "Syncing..."
+        }
+        if live.connected {
+            if let ts = live.lastSyncedAt {
+                let mins = max(0, Int(Date().timeIntervalSince1970 - ts) / 60)
+                return mins == 0 ? "Synced just now" : "Synced \(mins)m ago"
+            }
+            return "Connected"
+        }
+        return "Disconnected — Tap to retry"
     }
 }

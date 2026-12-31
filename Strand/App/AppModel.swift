@@ -261,9 +261,10 @@ final class AppModel: ObservableObject {
         // crossing state, so feeding it every battery reading is safe.
         live.onBatteryUpdate = { [weak self] pct in
             guard let self else { return }
-            BatteryNotifier.onBatteryUpdate(pct: Int(pct.rounded()),
-                                            charging: self.live.charging,
-                                            enabled: self.behavior.batteryAlerts)
+            if self.behavior.batteryAlerts {
+                LocalNotificationEngine.onBatteryUpdate(pct: Int(pct.rounded()),
+                                                        charging: self.live.charging)
+            }
         }
         // HR-zone haptic coaching watches the smoothed bpm.
         $bpm.sink { [weak self] hr in self?.coachZone(hr) }.store(in: &hrCancellables)
@@ -399,6 +400,14 @@ final class AppModel: ObservableObject {
                 // last run, instead of re-reading ~21×54 h of HR every 15 min on a big-import library. A new
                 // sample (the heal above, or a sync) moves the fingerprint and the tick rescores as before.
                 await self.intelligence.analyzeRecent(force: false)
+                if let today = self.repo.today,
+                   let rec = today.recovery,
+                   let sleepMin = today.totalSleepMin, sleepMin > 0 {
+                    LocalNotificationEngine.notifyMorningSummaryIfReady(
+                        dayKey: today.day,
+                        recoveryPct: Int(rec.rounded()),
+                        sleepHours: sleepMin / 60.0)
+                }
                 // v5: recompute the skin-temp suite snapshots (cycle phase + body clock) from the
                 // freshly-scored history so the Health hub cards read a ready result.
                 await self.refreshV5Signals()
@@ -1890,6 +1899,34 @@ final class AppModel: ObservableObject {
         Self.purgeImportTemp()
         if let store = await repo.storeHandle() { try? await store.checkpointWAL() }
         return await storageReport()
+    }
+
+    /// [OPT-01] Retention policy key (days: 30, 90, or 0 for Forever).
+    static let storageRetentionDaysKey = "noop.storageRetentionDays"
+
+    /// [OPT-01] Fetch per-table storage breakdown + reclaimable SQLite space.
+    func tableStorageStats() async -> WhoopStore.StorageStatsReport? {
+        guard let store = await repo.storeHandle() else { return nil }
+        return await store.tableStorageStats()
+    }
+
+    /// [OPT-01] Prune raw samples beyond `retentionDays`, compact SQLite (`wal_checkpoint(TRUNCATE)` +
+    /// `VACUUM`), and clean import scratch files while briefly pausing BLE backfill DB writes.
+    func compactAndOptimizeStorage(retentionDays: Int) async -> (beforeBytes: Int64, afterBytes: Int64, prunedRows: Int, report: StorageReport) {
+        Self.purgeImportInbox()
+        Self.purgeImportTemp()
+        guard let store = await repo.storeHandle() else {
+            return (0, 0, 0, await storageReport())
+        }
+        let before = await store.databaseFileSizeBytes() ?? 0
+
+        ble.pauseDatabaseWritesForCompaction()
+        defer { ble.resumeDatabaseWritesAfterCompaction() }
+
+        let pruned = (try? await store.pruneOldRawSamples(retentionDays: retentionDays)) ?? 0
+        try? await store.compactDatabase()
+        let after = await store.databaseFileSizeBytes() ?? before
+        return (before, after, pruned, await storageReport())
     }
 
     /// Remove NOOP's stranded `noop-*` temp scratch (import copies, the multi-GB `noop-health-*`

@@ -1076,6 +1076,11 @@ public final class BLEManager: NSObject, ObservableObject {
             peripheral = nil
             resetCharacteristics()
             state.connected = false
+        state.lastDisconnectedAt = Date()
+        state.backfillProgress = nil
+        if !intentionalDisconnect {
+            LocalNotificationEngine.scheduleDisconnectWarning()
+        }
             state.bonded = false
             state.encryptedBond = false
             state.pairingHint = nil
@@ -1098,6 +1103,11 @@ public final class BLEManager: NSObject, ObservableObject {
     public func prepareForModelSwitch() {
         disconnect()
         state.connected = false
+        state.lastDisconnectedAt = Date()
+        state.backfillProgress = nil
+        if !intentionalDisconnect {
+            LocalNotificationEngine.scheduleDisconnectWarning()
+        }
         state.bonded = false
         state.encryptedBond = false
     }
@@ -1613,8 +1623,28 @@ public final class BLEManager: NSObject, ObservableObject {
         Task { @MainActor in await drainBackfillFrames() }
     }
 
+    /// True while `compactDatabase()` is running `VACUUM` so `drainBackfillFrames()` buffers incoming
+    /// frames in `backfillFrameQueue` instead of writing to SQLite mid-compaction.
+    private var writesPausedForCompaction = false
+
+    /// Pause SQLite backfill writes briefly (used by `[OPT-01]` `compactDatabase()`). Incoming frames
+    /// continue buffering in `backfillFrameQueue` so nothing is dropped.
+    public func pauseDatabaseWritesForCompaction() {
+        writesPausedForCompaction = true
+    }
+
+    /// Resume SQLite backfill writes after `compactDatabase()` finishes.
+    public func resumeDatabaseWritesAfterCompaction() {
+        writesPausedForCompaction = false
+        if !backfillFrameQueue.isEmpty, !backfillDraining {
+            backfillDraining = true
+            Task { @MainActor in await drainBackfillFrames() }
+        }
+    }
+
     private func drainBackfillFrames() async {
         while !backfillFrameQueue.isEmpty {
+            if writesPausedForCompaction { break }
             let count = min(Self.backfillDrainBatchSize, backfillFrameQueue.count)
             let batch = Array(backfillFrameQueue.prefix(count))
             backfillFrameQueue.removeFirst(count)
@@ -1626,6 +1656,15 @@ public final class BLEManager: NSObject, ObservableObject {
                     backfillFrameQueue.removeAll(keepingCapacity: true)
                     break
                 }
+            }
+
+            if let bf = backfiller,
+               let oldest = bf.sessionOldestUnix,
+               let newest = bf.sessionNewestUnix,
+               let current = bf.lastAckedTrim.map(Int.init) ?? bf.sessionOldestUnix,
+               newest > oldest {
+                let frac = Double(current - oldest) / Double(newest - oldest)
+                state.backfillProgress = min(max(frac, 0.0), 0.99)
             }
 
             if !backfillFrameQueue.isEmpty {
@@ -1685,6 +1724,7 @@ public final class BLEManager: NSObject, ObservableObject {
         guard backfilling else { return }
         backfilling = false
         state.backfilling = false
+        state.backfillProgress = nil
         // #174: a backfill just ended. Start (or extend) the deep-packet cooldown from this instant so
         // any type-0x2F records the strap flushes in the seconds after the session aren't miscounted as
         // the live R22 stream — they're the offload's tail.
@@ -2740,6 +2780,8 @@ extension BLEManager: @preconcurrency CBCentralManagerDelegate {
         // only — BLEManager stays decoupled from the store and the connect flow below is unchanged.
         connectedPeripheralUUID = peripheral.identifier.uuidString
         hydrateDeviceMetadata(for: peripheral)
+        state.lastDisconnectedAt = nil
+        LocalNotificationEngine.cancelDisconnectWarning()
         state.connected = true
         // A connect succeeded → clear the stale-bond re-pair guide UNLESS we are in a known bond-loop
         // (#617). In that loop the strap "connects" every ~3 s before timing out again, so clearing here
@@ -2839,6 +2881,11 @@ extension BLEManager: @preconcurrency CBCentralManagerDelegate {
         }
         bondedAt = nil   // cleared after the bond-loop detector above read it (#617)
         state.connected = false
+        state.lastDisconnectedAt = Date()
+        state.backfillProgress = nil
+        if !intentionalDisconnect {
+            LocalNotificationEngine.scheduleDisconnectWarning()
+        }
         state.encryptedBond = false   // cleared with didBond; next session must re-prove the bond (#69)
         state.charging = nil          // a stale charging flag must not outlive the link
         state.strapFirmware = nil     // a stale firmware version must not outlive the link
@@ -2864,6 +2911,7 @@ extension BLEManager: @preconcurrency CBCentralManagerDelegate {
         lastSessionEndTrim = nil
         backfilling = false
         state.backfilling = false
+        state.backfillProgress = nil
         state.syncChunksThisSession = 0
         // A mid-sync disconnect bypasses exitBackfilling, so clear the reject counters here too —
         // otherwise a stale non-zero count survives until the next beginBackfill. (#77/#91)
@@ -3023,6 +3071,11 @@ extension BLEManager: @preconcurrency CBCentralManagerDelegate {
             discoverPrimaryServices(on: p)
         } else {
             state.connected = false
+        state.lastDisconnectedAt = Date()
+        state.backfillProgress = nil
+        if !intentionalDisconnect {
+            LocalNotificationEngine.scheduleDisconnectWarning()
+        }
             log("Restored DISCONNECTED peripheral \(p.identifier) — reconnect on poweredOn")
             if central.state == .poweredOn { central.connect(p, options: nil) }
         }

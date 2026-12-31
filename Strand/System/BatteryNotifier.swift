@@ -15,7 +15,7 @@ enum BatteryNotifier {
     /// a 14↔15% jitter fires the low alert exactly once per discharge cycle (no in-memory prevPct
     /// crossing that re-fires on every bounce and resets on restart). Full re-arms only below 100.
     enum BatteryAlertPolicy {
-        static let lowThreshold = 15
+        static let lowThreshold = 19   // [ADD-04] < 20%
         static let lowRearmAbove = 25
         static let fullThreshold = 100
 

@@ -101,6 +101,7 @@ enum DataBackup {
 
         // Stage the compressed backup in temp, then hand it to the share sheet.
         let staged = fm.temporaryDirectory.appendingPathComponent(defaultBackupName())
+        defer { try? fm.removeItem(at: staged) }
         do {
             if fm.fileExists(atPath: staged.path) { try fm.removeItem(at: staged) }
             // Off the main actor: same reason as the macOS branch (heavy read + DEFLATE). Only paths hop.

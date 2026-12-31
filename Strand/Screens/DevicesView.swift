@@ -111,6 +111,23 @@ private struct DevicesContent: View {
 
             addButton
                 .staggeredAppear(index: activeDevices.count)
+            NavigationLink {
+                BackgroundOptimizationView()
+            } label: {
+                NoopCard {
+                    HStack {
+                        Label("Background & Battery Optimization", systemImage: "bolt.shield.fill")
+                            .font(StrandFont.subhead)
+                            .foregroundStyle(StrandPalette.textPrimary)
+                        Spacer()
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(StrandPalette.textTertiary)
+                    }
+                }
+            }
+            .buttonStyle(LiquidPressStyle())
+            .staggeredAppear(index: activeDevices.count + 1)
             if !MacDashboardMode.isEnabled {
                 NoopButton("Guided 5.0 pairing", systemImage: "dot.radiowaves.left.and.right",
                            kind: .secondary, fullWidth: true) {

@@ -186,6 +186,7 @@ struct SettingsView: View {
                 appearanceCard.staggeredAppear(index: 3)
                 strapCard.staggeredAppear(index: 4)
                 featuresCard.staggeredAppear(index: 5)
+                notificationsCard.staggeredAppear(index: 6)
 
                 // Lower-frequency sections collapse behind a single default-closed disclosure so the
                 // screen opens at ~6 sections instead of 11. Nothing is removed; every section here
@@ -1110,6 +1111,73 @@ struct SettingsView: View {
                 .accessibilityHidden(true)
         }
         .contentShape(Rectangle())
+    }
+
+    // MARK: - Notifications & Quiet Hours ([ADD-04], [UPD-03])
+
+    @AppStorage(LocalNotificationEngine.Keys.morningSummaryEnabled) private var notifMorningSummary = true
+    @AppStorage(LocalNotificationEngine.Keys.disconnectAlertEnabled) private var notifDisconnect = true
+    @AppStorage(LocalNotificationEngine.Keys.batteryAlertsEnabled) private var notifBattery = true
+    @AppStorage(LocalNotificationEngine.Keys.autoWorkoutAlertEnabled) private var notifAutoWorkout = true
+    @AppStorage(LocalNotificationEngine.Keys.quietHoursEnabled) private var quietHoursEnabled = false
+    @AppStorage(LocalNotificationEngine.Keys.quietStartMinutes) private var quietStartMinutes = 22 * 60
+    @AppStorage(LocalNotificationEngine.Keys.quietEndMinutes) private var quietEndMinutes = 7 * 60
+
+    private var quietStartDate: Binding<Date> {
+        Binding(
+            get: { Calendar.current.date(bySettingHour: quietStartMinutes / 60, minute: quietStartMinutes % 60, second: 0, of: Date()) ?? Date() },
+            set: { d in
+                let c = Calendar.current.dateComponents([.hour, .minute], from: d)
+                quietStartMinutes = (c.hour ?? 22) * 60 + (c.minute ?? 0)
+            }
+        )
+    }
+
+    private var quietEndDate: Binding<Date> {
+        Binding(
+            get: { Calendar.current.date(bySettingHour: quietEndMinutes / 60, minute: quietEndMinutes % 60, second: 0, of: Date()) ?? Date() },
+            set: { d in
+                let c = Calendar.current.dateComponents([.hour, .minute], from: d)
+                quietEndMinutes = (c.hour ?? 7) * 60 + (c.minute ?? 0)
+            }
+        )
+    }
+
+    private var notificationsCard: some View {
+        SettingsSection(
+            icon: "bell.badge.fill",
+            title: "Notifications",
+            blurb: "Actionable on-device alerts with quiet hours. Nothing leaves your device."
+        ) {
+            VStack(alignment: .leading, spacing: NoopMetrics.space2 + 2) {
+                Toggle("Morning Recovery & Sleep Ready", isOn: $notifMorningSummary)
+                    .onChangeCompat(of: notifMorningSummary) { on in if on { LocalNotificationEngine.requestAuthorization() } }
+                Toggle("Strap Disconnected (> 15 min)", isOn: $notifDisconnect)
+                    .onChangeCompat(of: notifDisconnect) { on in if on { LocalNotificationEngine.requestAuthorization() } }
+                Toggle("Low Battery (< 20%) & Charged", isOn: $notifBattery)
+                    .onChangeCompat(of: notifBattery) { on in if on { LocalNotificationEngine.requestAuthorization() } }
+                Toggle("Auto-Detected Activity Prompt", isOn: $notifAutoWorkout)
+                    .onChangeCompat(of: notifAutoWorkout) { on in if on { LocalNotificationEngine.requestAuthorization() } }
+
+                Divider().overlay(StrandPalette.hairline)
+
+                Toggle("Quiet Hours", isOn: $quietHoursEnabled)
+                if quietHoursEnabled {
+                    DatePicker("Start", selection: quietStartDate, displayedComponents: .hourAndMinute)
+                    DatePicker("End", selection: quietEndDate, displayedComponents: .hourAndMinute)
+                }
+
+                Divider().overlay(StrandPalette.hairline)
+
+                NavigationLink {
+                    BackgroundOptimizationView()
+                } label: {
+                    settingsNavRow("Background & Battery Checklist", icon: "bolt.shield.fill",
+                                   subtitle: "Keep background BLE sync and alerts reliable")
+                }
+                .buttonStyle(LiquidPressStyle())
+            }
+        }
     }
 
     // MARK: - Features (opt-in trackers)
