@@ -9,6 +9,8 @@ public struct PairedDevice: Equatable, Sendable, Identifiable {
     public var model: String              // "WHOOP 4.0", "H10", "Forerunner 265", "Oura (import)"
     public var nickname: String?          // user-renamable; nil → show brand+model
     public var peripheralId: String?      // CBPeripheral.identifier.uuidString (iOS/Mac); nil until adopted
+    public var serialPrefix: String?      // e.g. "4", "5", "MG" — persisted for deterministic model inference
+    public var firmwareVersion: String?   // last-known firmware string from WHOOP cmd or BLE 0x2A26
     public var sourceKind: SourceKind
     public var capabilities: Set<Metric>
     public var status: DeviceStatus
@@ -17,22 +19,35 @@ public struct PairedDevice: Equatable, Sendable, Identifiable {
 
     public init(id: String, brand: String, model: String, nickname: String? = nil,
                 peripheralId: String? = nil,
+                serialPrefix: String? = nil,
+                firmwareVersion: String? = nil,
                 sourceKind: SourceKind, capabilities: Set<Metric>, status: DeviceStatus,
                 addedAt: Int, lastSeenAt: Int) {
         self.id = id; self.brand = brand; self.model = model; self.nickname = nickname
         self.peripheralId = peripheralId
+        self.serialPrefix = serialPrefix
+        self.firmwareVersion = firmwareVersion
         self.sourceKind = sourceKind; self.capabilities = capabilities; self.status = status
         self.addedAt = addedAt; self.lastSeenAt = lastSeenAt
     }
 
     /// A user nickname wins; otherwise "Brand Model" — but collapse to just the model when it already
     /// carries the brand (so a WHOOP whose model is also "WHOOP" reads "WHOOP", not "WHOOP WHOOP", and a
-    /// future "WHOOP 4.0" model reads "WHOOP 4.0").
+    /// future "WHOOP 4.0" model reads "WHOOP 4.0"). Never surfaces raw "Unknown" when brand/prefix exists.
     public var displayName: String {
-        if let nickname { return nickname }
-        if model.isEmpty || model == brand { return brand }
-        if model.localizedCaseInsensitiveContains(brand) { return model }
-        return "\(brand) \(model)"
+        if let nickname, !nickname.isEmpty { return nickname }
+        let cleanModel = model.caseInsensitiveCompare("unknown") == .orderedSame ? "" : model
+        if cleanModel.isEmpty || cleanModel == brand {
+            if let prefix = serialPrefix, !prefix.isEmpty {
+                let upper = prefix.uppercased()
+                if upper.hasPrefix("MG") { return "WHOOP MG" }
+                if upper.hasPrefix("5")  { return "WHOOP 5.0" }
+                if upper.hasPrefix("4")  { return "WHOOP 4.0" }
+            }
+            return brand
+        }
+        if cleanModel.localizedCaseInsensitiveContains(brand) { return cleanModel }
+        return "\(brand) \(cleanModel)"
     }
 }
 

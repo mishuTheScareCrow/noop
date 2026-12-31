@@ -96,9 +96,15 @@ public enum StrandFont {
         helvetica(size, weight: weight).monospacedDigit()
     }
 
+    /// Helvetica-Neue headline number — for card headers/badges with live or biometric values.
+    public static let headlineNumber = helveticaScaled(17, weight: .semibold, relativeTo: .headline).monospacedDigit()
+
     /// Helvetica-Neue body number — for inline live values that should align. Scales with Dynamic
     /// Type alongside its sibling `body`/`caption` labels so a value and its label stay matched.
     public static let bodyNumber = helveticaScaled(15, weight: .medium, relativeTo: .body).monospacedDigit()
+
+    /// Helvetica-Neue subhead number — for secondary biometric readouts.
+    public static let subheadNumber = helveticaScaled(13, weight: .medium, relativeTo: .subheadline).monospacedDigit()
 
     /// Helvetica-Neue caption number — for small live values (sparklines, chips). Scales with Dynamic Type.
     public static let captionNumber = helveticaScaled(12, weight: .medium, relativeTo: .caption).monospacedDigit()

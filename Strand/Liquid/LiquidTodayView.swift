@@ -43,6 +43,10 @@ struct LiquidTodayView: View {
     @State private var showSupport = false
     @State private var synthesisExpanded = false
     @State private var showLiveSession = false
+    /// [UPD-02] Tier 2 drill-down sheet (sparklines, granular vitals, 7d/30d/6m breakdowns, formulas).
+    @State private var showTier2Breakdown = false
+    /// [UPD-04] Expandable "How this is calculated" coaching methodology sheet.
+    @State private var showCoachingMethodology = false
 
     /// Live Sessions (silent guardian) beta gate — the SAME key the Settings toggle writes. Default ON
     /// (the entry is BETA-labelled in-UI); off removes the Start-session control entirely.
@@ -187,16 +191,14 @@ struct LiquidTodayView: View {
 
                 VStack(alignment: .leading, spacing: 12) {
                     scene
-                    StrainCoachCard(effort: displayDay?.strain,
-                                    recovery: displayDay?.recovery,
-                                    liveBpm: hrValues.last.map { Int($0.rounded()) })
-                    yourCardsSection
-                    heartRateSection
-                    recoveryVitalsSection
+                    // [UPD-04] Personalized Baseline progress banner during the first 14-30 days of data.
+                    baselineProgressBanner
+                    // [UPD-02] / [UPD-04] Single bold daily coaching recommendation banner.
+                    coachingRecommendationBanner
+                    // [UPD-02] Compact activity cards anchored by a bold duration badge on the left.
                     lastWorkoutsSection
-                    keyMetricsSection
-                    synthesisSection
-                    dataSourcesSection
+                    // [UPD-02] Tier 2 drill-down entry (moves 14-day sparklines, raw vitals, and zone charts off Tier 1).
+                    tier2DrillDownButton
                     Color.clear.frame(height: 90) // floating tab-bar clearance
                 }
                 .padding(.horizontal, 16)
@@ -228,6 +230,9 @@ struct LiquidTodayView: View {
         .onChangeCompat(of: hydrationEnabled) { _ in Task { await reloadHydration() } }
         .sheet(item: $guideSection) { section in
             NavigationStack { ScoringGuideView(initialSection: section, onClose: { guideSection = nil }) }
+        }
+        .sheet(isPresented: $showTier2Breakdown) {
+            tier2BreakdownSheet
         }
         .sheet(isPresented: $showCustomise) {
             DashboardCardsEditorSheet(selectionRaw: $dashboardCardsRaw)
@@ -859,20 +864,162 @@ struct LiquidTodayView: View {
     }
 
     private func workoutCard(_ w: WorkoutRow) -> some View {
-        card {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack(alignment: .firstTextBaseline) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(WorkoutSource.displaySport(w.sport)).font(StrandFont.number(15))
+        let mins = Int((w.durationS ?? 0) / 60)
+        return card {
+            HStack(spacing: 12) {
+                // [UPD-02] Bold duration badge on the left.
+                VStack(spacing: 1) {
+                    Text(mins > 0 ? "\(mins)" : "–")
+                        .font(StrandFont.headlineNumber)
+                        .foregroundStyle(StrandPalette.onAccentFill)
+                    Text("MIN")
+                        .font(StrandFont.overlineScaled(8))
+                        .foregroundStyle(StrandPalette.onAccentFill.opacity(0.85))
+                }
+                .frame(width: 48, height: 48)
+                .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(StrandPalette.effortColor))
+
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack(alignment: .firstTextBaseline) {
+                        Text(WorkoutSource.displaySport(w.sport))
+                            .font(StrandFont.headline)
                             .foregroundStyle(StrandPalette.textPrimary)
-                        Text(workoutSub(w)).font(StrandFont.caption).foregroundStyle(StrandPalette.textTertiary)
+                        Spacer()
+                        (Text(effortText(w.strain)).font(StrandFont.headlineNumber)
+                            + Text(" \(ScoreNames.effort(whoopFamiliarNames).uppercased())").font(StrandFont.overlineScaled(9)))
+                            .foregroundStyle(StrandPalette.effortColor)
+                    }
+                    Text(workoutSub(w))
+                        .font(StrandFont.caption)
+                        .foregroundStyle(StrandPalette.textTertiary)
+                    LiquidTube(frac: (w.strain ?? 0) / 100, tint: StrandPalette.effortColor, height: 8, animated: false)
+                }
+            }
+        }
+    }
+
+    // MARK: - [UPD-04] Personalized Baseline & Coaching Recommendation
+
+    @ViewBuilder
+    private var baselineProgressBanner: some View {
+        let daysCount = repo.days.count
+        if daysCount < 30 {
+            let target = daysCount < 14 ? 14 : 30
+            let progress = min(max(Double(daysCount) / Double(target), 0), 1)
+            card {
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack {
+                        Text("PERSONALIZED BASELINE")
+                            .font(StrandFont.overline)
+                            .tracking(StrandFont.overlineTracking)
+                            .foregroundStyle(StrandPalette.textSecondary)
+                        Spacer()
+                        Text("Day \(daysCount) of \(target)")
+                            .font(StrandFont.captionNumber)
+                            .foregroundStyle(StrandPalette.accent)
+                    }
+                    Text(daysCount < 14
+                         ? "Calibrating your HRV, RHR, and Sleep baseline over your first 14 days."
+                         : "Refining your 30-day rolling baseline for personalized coaching targets.")
+                        .font(StrandFont.caption)
+                        .foregroundStyle(StrandPalette.textSecondary)
+                    LiquidTube(frac: progress, tint: StrandPalette.accent, height: 6, animated: false)
+                }
+            }
+        }
+    }
+
+    private var coachingRecommendationBanner: some View {
+        let rec = displayDay?.recovery
+        let targetStrain: String = {
+            guard let r = rec else { return "10.0" }
+            if r >= 67 { return String(format: "%.1f", 14.0 + (r - 67.0) * 0.12) }
+            if r >= 34 { return String(format: "%.1f", 9.0 + (r - 34.0) * 0.12) }
+            return "6.0"
+        }()
+        let headline: String = {
+            if let r = rec {
+                let pct = Int(r.rounded())
+                if r >= 67 { return "Target \(targetStrain) Strain today based on your \(pct)% Recovery." }
+                if r >= 34 { return "Aim for \(targetStrain) Strain today — balanced effort at \(pct)% Recovery." }
+                return "Prioritize recovery today — keep Strain near \(targetStrain) at \(pct)% Recovery."
+            }
+            return "Wear your strap overnight to unlock today's Recovery & Strain target."
+        }()
+        let accent: Color = rec.map { StrandPalette.recoveryColor($0) } ?? StrandPalette.accent
+
+        return card {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 8) {
+                    Circle().fill(accent).frame(width: 8, height: 8)
+                    Text("DAILY COACHING")
+                        .font(StrandFont.overline)
+                        .tracking(StrandFont.overlineTracking)
+                        .foregroundStyle(StrandPalette.textSecondary)
+                    Spacer()
+                    Button("How this is calculated") {
+                        guideSection = .charge
+                    }
+                    .font(StrandFont.caption)
+                    .foregroundStyle(StrandPalette.accent)
+                    .buttonStyle(.plain)
+                }
+                Text(headline)
+                    .font(StrandFont.headline)
+                    .foregroundStyle(StrandPalette.textPrimary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
+    private var tier2DrillDownButton: some View {
+        Button {
+            showTier2Breakdown = true
+        } label: {
+            card {
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Biometrics, Trends & Breakdowns")
+                            .font(StrandFont.headline)
+                            .foregroundStyle(StrandPalette.textPrimary)
+                        Text("14-day sparklines, HRV/RHR vitals, and live heart rate")
+                            .font(StrandFont.caption)
+                            .foregroundStyle(StrandPalette.textTertiary)
                     }
                     Spacer()
-                    (Text(effortText(w.strain)).font(StrandFont.number(15))
-                        + Text(" \(ScoreNames.effort(whoopFamiliarNames).uppercased())").font(StrandFont.overlineScaled(9)))
-                        .foregroundStyle(StrandPalette.textPrimary)
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(StrandPalette.textTertiary)
                 }
-                LiquidTube(frac: (w.strain ?? 0) / 100, tint: StrandPalette.effortColor, height: 12, animated: false)
+            }
+        }
+        .buttonStyle(LiquidPressStyle())
+    }
+
+    private var tier2BreakdownSheet: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    StrainCoachCard(effort: displayDay?.strain,
+                                    recovery: displayDay?.recovery,
+                                    liveBpm: hrValues.last.map { Int($0.rounded()) })
+                    heartRateSection
+                    recoveryVitalsSection
+                    keyMetricsSection
+                    yourCardsSection
+                    synthesisSection
+                }
+                .padding(16)
+            }
+            .background(StrandPalette.surfaceBase.ignoresSafeArea())
+            .navigationTitle("Biometric Breakdown")
+            #if os(iOS)
+            .navigationBarTitleDisplayMode(.inline)
+            #endif
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") { showTier2Breakdown = false }
+                }
             }
         }
     }

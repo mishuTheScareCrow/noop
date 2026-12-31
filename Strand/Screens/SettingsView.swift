@@ -193,9 +193,11 @@ struct SettingsView: View {
                 // Backup & restore) stays one tap away. Modelled on the Test Centre "Advanced" group.
                 SettingsDisclosureGroup(
                     title: "Advanced",
-                    subtitle: "Recovery, Test Centre, experimental probes, and backup. Tucked away to keep the everyday screen tidy.",
+                    subtitle: "Recovery, Test Centre, experimental probes, Data & Algorithms, and Integrations.",
                     isExpanded: $advancedOpen
                 ) {
+                    dataAndAlgorithmsCard
+                    integrationsCard
                     recoveryCard
                     testCentreCard
                     experimentalCard
@@ -991,6 +993,123 @@ struct SettingsView: View {
             .buttonStyle(LiquidPressStyle())
             .accessibilityLabel("Open Test Centre")
         }
+    }
+
+    // MARK: - Data & Algorithms ([REM-03])
+
+    private var dataAndAlgorithmsCard: some View {
+        SettingsSection(
+            icon: "externaldrive.fill",
+            title: "Data & Algorithms",
+            blurb: "SQLite / Apple Health provenance, scoring methodology, and algorithm citations."
+        ) {
+            VStack(alignment: .leading, spacing: 12) {
+                NavigationLink {
+                    DataSourcesView()
+                } label: {
+                    settingsNavRow("Data Sources", icon: "externaldrive.badge.checkmark",
+                                   subtitle: "Active sources, sync counts, and provenance")
+                }
+                .buttonStyle(LiquidPressStyle())
+
+                Divider().overlay(StrandPalette.hairline)
+
+                Button {
+                    showScoringGuide = true
+                } label: {
+                    settingsNavRow("Algorithm & Scoring Citations", icon: "function",
+                                   subtitle: "TRIMP, RMSSD, Task Force 1996, and sleep-stage rules")
+                }
+                .buttonStyle(LiquidPressStyle())
+
+                Divider().overlay(StrandPalette.hairline)
+
+                Button {
+                    showHowNoopWorks = true
+                } label: {
+                    settingsNavRow("How NOOP Works", icon: "questionmark.circle",
+                                   subtitle: "Calibration, sleep sorting, and recording status")
+                }
+                .buttonStyle(LiquidPressStyle())
+            }
+        }
+    }
+
+    // MARK: - Experimental / Integrations ([REM-01], [REM-02])
+
+    private var integrationsCard: some View {
+        SettingsSection(
+            icon: "wrench.and.screwdriver.fill",
+            title: "Experimental / Integrations",
+            blurb: "Live raw ~1 Hz diagnostics, desktop/strap automations, and Shortcuts."
+        ) {
+            VStack(alignment: .leading, spacing: 12) {
+                NavigationLink {
+                    LiveView()
+                } label: {
+                    settingsNavRow("Diagnostics / Live HR (~1 Hz)", icon: "waveform.path.ecg",
+                                   subtitle: "Raw Bluetooth packet stream and live R-R readout")
+                }
+                .buttonStyle(LiquidPressStyle())
+
+                Divider().overlay(StrandPalette.hairline)
+
+                NavigationLink {
+                    AutomationsView()
+                } label: {
+                    settingsNavRow("Automations", icon: "wand.and.stars",
+                                   subtitle: "Double-tap actions, Mac auto-lock, and wrist alerts")
+                }
+                .buttonStyle(LiquidPressStyle())
+
+                #if os(iOS)
+                Divider().overlay(StrandPalette.hairline)
+
+                NavigationLink {
+                    ShortcutExportSettingsView()
+                } label: {
+                    settingsNavRow("Shortcuts Export", icon: "square.and.arrow.up",
+                                   subtitle: "Sideloaded Health drop-file integration")
+                }
+                .buttonStyle(LiquidPressStyle())
+
+                Divider().overlay(StrandPalette.hairline)
+
+                NavigationLink {
+                    SiriShortcutsSettingsView()
+                } label: {
+                    settingsNavRow("Siri & Shortcuts", icon: "mic.fill",
+                                   subtitle: "Voice triggers and App Intents")
+                }
+                .buttonStyle(LiquidPressStyle())
+                #endif
+            }
+        }
+    }
+
+    private func settingsNavRow(_ title: LocalizedStringKey, icon: String,
+                               subtitle: LocalizedStringKey) -> some View {
+        HStack(spacing: 10) {
+            Image(systemName: icon)
+                .foregroundStyle(StrandPalette.accent)
+                .frame(width: 20)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(title)
+                    .font(StrandFont.body)
+                    .foregroundStyle(StrandPalette.textPrimary)
+                Text(subtitle)
+                    .font(StrandFont.footnote)
+                    .foregroundStyle(StrandPalette.textTertiary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer()
+            Image(systemName: "chevron.right")
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(StrandPalette.textTertiary)
+                .accessibilityHidden(true)
+        }
+        .contentShape(Rectangle())
     }
 
     // MARK: - Features (opt-in trackers)

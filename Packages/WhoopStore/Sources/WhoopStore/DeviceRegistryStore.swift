@@ -115,15 +115,41 @@ public struct DeviceRegistryStore: Sendable {
         }
     }
 
+    /// Update persisted device metadata (`model`, `serialPrefix`, `firmwareVersion`) for whichever
+    /// registry row matches `peripheralId`. Only non-nil fields overwrite existing values.
+    public func updateMetadata(forPeripheralId peripheralId: String,
+                               model: String? = nil,
+                               serialPrefix: String? = nil,
+                               firmwareVersion: String? = nil) throws {
+        try dbQueue.write { db in
+            if let model, !model.isEmpty {
+                try db.execute(sql: "UPDATE pairedDevice SET model = ?, lastSeenAt = ? WHERE peripheralId = ?",
+                               arguments: [model, Int(Date().timeIntervalSince1970), peripheralId])
+            }
+            if let serialPrefix, !serialPrefix.isEmpty {
+                try db.execute(sql: "UPDATE pairedDevice SET serialPrefix = ? WHERE peripheralId = ?",
+                               arguments: [serialPrefix, peripheralId])
+            }
+            if let firmwareVersion, !firmwareVersion.isEmpty {
+                try db.execute(sql: "UPDATE pairedDevice SET firmwareVersion = ? WHERE peripheralId = ?",
+                               arguments: [firmwareVersion, peripheralId])
+            }
+        }
+    }
+
     // MARK: mapping
     private static func upsert(_ db: Database, _ d: PairedDevice) throws {
         try db.execute(sql: """
-            INSERT INTO pairedDevice (id, brand, model, nickname, peripheralId, sourceKind, capabilities, status, addedAt, lastSeenAt)
-            VALUES (?,?,?,?,?,?,?,?,?,?)
+            INSERT INTO pairedDevice (id, brand, model, nickname, peripheralId, serialPrefix, firmwareVersion, sourceKind, capabilities, status, addedAt, lastSeenAt)
+            VALUES (?,?,?,?,?,?,?,?,?,?,?,?)
             ON CONFLICT(id) DO UPDATE SET brand=excluded.brand, model=excluded.model, nickname=excluded.nickname,
-                peripheralId=excluded.peripheralId, sourceKind=excluded.sourceKind, capabilities=excluded.capabilities,
+                peripheralId=excluded.peripheralId,
+                serialPrefix=COALESCE(excluded.serialPrefix, pairedDevice.serialPrefix),
+                firmwareVersion=COALESCE(excluded.firmwareVersion, pairedDevice.firmwareVersion),
+                sourceKind=excluded.sourceKind, capabilities=excluded.capabilities,
                 status=excluded.status, lastSeenAt=excluded.lastSeenAt
-        """, arguments: [d.id, d.brand, d.model, d.nickname, d.peripheralId, d.sourceKind.rawValue,
+        """, arguments: [d.id, d.brand, d.model, d.nickname, d.peripheralId, d.serialPrefix, d.firmwareVersion,
+                         d.sourceKind.rawValue,
                          d.capabilities.map(\.rawValue).sorted().joined(separator: ","),
                          d.status.rawValue, d.addedAt, d.lastSeenAt])
     }
@@ -132,6 +158,8 @@ public struct DeviceRegistryStore: Sendable {
         let caps = (row["capabilities"] as String).split(separator: ",").compactMap { Metric(rawValue: String($0)) }
         return PairedDevice(id: row["id"], brand: row["brand"], model: row["model"], nickname: row["nickname"],
                             peripheralId: row["peripheralId"],
+                            serialPrefix: row["serialPrefix"],
+                            firmwareVersion: row["firmwareVersion"],
                             sourceKind: SourceKind(rawValue: row["sourceKind"]) ?? .liveBLE,
                             capabilities: Set(caps), status: DeviceStatus(rawValue: row["status"]) ?? .paired,
                             addedAt: row["addedAt"], lastSeenAt: row["lastSeenAt"])

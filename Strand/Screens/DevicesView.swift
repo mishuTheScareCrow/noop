@@ -95,9 +95,11 @@ private struct DevicesContent: View {
                     // The live battery belongs to whichever device is ACTIVE + connected (the WHOOP, a
                     // generic strap, or an FTMS machine all funnel into live.batteryPct). nil otherwise.
                     liveBatteryPct: (device.status == .active && live.connected) ? live.batteryPct.map { Int($0.rounded()) } : nil,
-                    // Firmware version belongs to the active + connected strap only; nil otherwise (and
-                    // for a non-WHOOP source that never reports one).
-                    liveFirmware: (device.status == .active && live.connected) ? live.strapFirmware : nil,
+                    // Firmware version belongs to the active + connected strap, or falls back to the
+                    // persisted firmwareVersion from SQLite so it stays visible across reconnects.
+                    liveFirmware: (device.status == .active && live.connected)
+                        ? (live.strapFirmware ?? device.firmwareVersion)
+                        : device.firmwareVersion,
                     // #987: clock latch + frame freshness + the 1970/71 RTC warning, active card only.
                     liveClockLine: device.status == .active ? strapClockState?.line : nil,
                     liveClockWarning: device.status == .active ? strapClockState?.warning : nil,

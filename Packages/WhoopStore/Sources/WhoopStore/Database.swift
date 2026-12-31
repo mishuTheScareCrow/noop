@@ -659,6 +659,15 @@ extension WhoopStore {
                 CREATE INDEX IF NOT EXISTS idx_healthFlagDay_updatedAt ON healthFlagDay(updatedAt)
                 """)
         }
+
+        // v30 ([FIX-01]): persist resolved serial prefix and firmware version on pairedDevice so
+        // CoreBluetooth reconnects / background state restoration never revert to "Unknown".
+        migrator.registerMigration("v30-paired-device-metadata") { db in
+            try db.alter(table: "pairedDevice") { t in
+                t.add(column: "serialPrefix", .text)
+                t.add(column: "firmwareVersion", .text)
+            }
+        }
         return migrator
     }
 }

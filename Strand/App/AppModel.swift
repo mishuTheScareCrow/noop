@@ -201,6 +201,7 @@ final class AppModel: ObservableObject {
     /// session. Mirrors how `SourceCoordinator` drives the WRITE side off the same publisher. Retained for
     /// the app's lifetime (the registry outlives the session); `removeDuplicates` collapses redundant emits.
     private var readSpineCancellable: AnyCancellable?
+    private var metadataCancellable: AnyCancellable?
     /// Daily re-arm timer for the single-instant firmware smart alarm (see scheduleDailySmartAlarmRearm).
     private var smartAlarmRearmTimer: Timer?
 
@@ -455,6 +456,17 @@ final class AppModel: ObservableObject {
             .removeDuplicates()
             .sink { [weak self] id in
                 Task { await self?.adoptActiveDevice(id) }
+            }
+        // [FIX-01] Persist resolved BLE band model, serial prefix, and firmware onto the pairedDevice row.
+        metadataCancellable = live.$resolvedModelName
+            .combineLatest(live.$resolvedSerialPrefix, live.$strapFirmware)
+            .debounce(for: .milliseconds(300), scheduler: RunLoop.main)
+            .sink { [weak self] modelName, prefix, firmware in
+                guard let self, let uuid = self.ble.connectedPeripheralUUID else { return }
+                self.deviceRegistry?.updateMetadata(forPeripheralId: uuid,
+                                                    model: modelName,
+                                                    serialPrefix: prefix,
+                                                    firmwareVersion: firmware)
             }
     }
 

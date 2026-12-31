@@ -103,6 +103,19 @@ final class DeviceRegistry: ObservableObject {
         (try? store.device(forPeripheralId: peripheralId)) ?? nil
     }
 
+    /// Persist resolved BLE device metadata (model, serial prefix, firmware) onto the row owning
+    /// `peripheralId`, refreshing the published list. Best-effort.
+    func updateMetadata(forPeripheralId peripheralId: String,
+                        model: String? = nil,
+                        serialPrefix: String? = nil,
+                        firmwareVersion: String? = nil) {
+        try? store.updateMetadata(forPeripheralId: peripheralId,
+                                  model: model,
+                                  serialPrefix: serialPrefix,
+                                  firmwareVersion: firmwareVersion)
+        reload()
+    }
+
     /// Refine the seeded neutral "WHOOP" model on the 'my-whoop' row to the strap the user actually
     /// picked (migration v15 seeds a placeholder the app can't fill at migration time, since the
     /// selected model lives in the app's UserDefaults). No-op when it already matches. Best-effort.

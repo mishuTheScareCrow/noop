@@ -64,8 +64,8 @@ struct RootTabView: View {
             // native TabView still drives content + per-tab nav state; only its bar is hidden.
             TabView(selection: $selectedTab) {
                 tab(todayTabRoot, "Home", "house").tag(0)
-                tab(HealthView(), "Health", "heart.text.square").tag(1)
-                tab(WorkoutsView(), "Strain", "figure.run").tag(2)
+                tab(PlanTabView(), "Plan", "bed.double").tag(1)
+                tab(HealthView(), "Health", "heart.text.square").tag(2)
                 moreTab.tag(3)
             }
             .tint(StrandPalette.accent)
@@ -316,7 +316,6 @@ struct RootTabView: View {
                 moreSection("Body") {
                     MoreRow("Sleep", "bed.double.fill") { SleepView() }
                     MoreRow("Trends", "chart.xyaxis.line") { TrendsView() }
-                    MoreRow("Live", "waveform.path.ecg") { LiveView() }
                     MoreRow("Workouts", "figure.run") { WorkoutsView() }
                     MoreRow("Health", "heart.text.square.fill") { HealthView() }
                     MoreRow("Lab Book", "books.vertical.fill") { LabBookView() }
@@ -330,31 +329,15 @@ struct RootTabView: View {
                     MoreRow("Your Data, Fused", "square.stack.3d.up.fill") { FusedRecordHost() }
                     MoreRow("Apple Health", "heart.fill") { AppleHealthView() }
                     MoreRow("Mi Band", "figure.walk.motion") { XiaomiBandView() }
-                    MoreRow("Data Sources", "externaldrive.fill") { DataSourcesView() }
                     MoreRow("Backup & Sync", "externaldrive.fill.badge.icloud") { BackupSyncView() }
                     MoreRow("Cloud Sync", "icloud.and.arrow.up.fill") { CloudSyncView() }
                     MoreRow("Journal", "pencil.and.list.clipboard") { InsightsView() }
-                    // #155: HealthKit-free Apple Health path for sideloaded installs (Siri Shortcut
-                    // reads the opt-in Documents/noop_sync.txt drop file).
-                    MoreRow("Shortcuts Export", "square.and.arrow.up.fill") { ShortcutExportSettingsView() }
                 }
-                moreSection("App") {
-                    // #805/#811: the v7.3.1 #766 alarm consolidation moved Smart Alarm under a single
-                    // "Alarms" sidebar entry (RootView .smartAlarm) but the regression dropped the row
-                    // from the iPhone More list, leaving Alarms unreachable on iPhone. Restore it here
-                    // (route to SmartAlarmView, the cross-platform iOS/macOS surface).
-                    //
-                    // Notifications (RootView .notifications) is deliberately NOT added: that screen is
-                    // macOS-only (it picks which Mac apps tap your wrist via NSWorkspace, imports AppKit,
-                    // and project.yml excludes Screens/NotificationSettingsView.swift from the iOS target),
-                    // so it can't compile or apply on iPhone. iPhone's wrist-alert controls live on the
-                    // Automations screen instead. Its absence from the iPhone More list is correct.
+                moreSection("Device") {
+                    MoreRow("Devices & Strap", "antenna.radiowaves.left.and.right") { DevicesView() }
+                    MoreRow("Diagnostics / Live HR", "waveform.path.ecg") { LiveView() }
                     MoreRow("Alarms", "alarm.fill") { SmartAlarmView() }
-                    MoreRow("Automations", "wand.and.stars") { AutomationsView() }
-                    // The Test Centre (the diagnostics + bug-report hub) gets a first-class home here, not
-                    // just buried in Settings, so the feedback loop is one tap from the More tab.
                     MoreRow("Test Centre", "stethoscope") { TestCentreView() }
-                    MoreRow("Siri & Shortcuts", "mic.fill") { SiriShortcutsSettingsView() }
                     MoreRow("Settings", "gearshape.fill") { SettingsView() }
                     MoreRow("Support", "hands.clap.fill") { SupportView() }
                 }
@@ -511,7 +494,6 @@ private struct QuickActionSheet: View {
                 .padding(.bottom, 10)
 
             VStack(spacing: 8) {
-                row("Live HR", icon: "waveform.path.ecg", tint: StrandPalette.metricRose) { onPick(.live) }
                 row("Start workout", icon: "figure.run", tint: StrandPalette.effortColor) { onPick(.workout) }
                 row("Log journal", icon: "square.and.pencil", tint: StrandPalette.accent) { onPick(.journal) }
                 row("Breathe", icon: "wind", tint: StrandPalette.restColor) { onPick(.breathe) }
@@ -573,8 +555,8 @@ private struct FloatingTabBar: View {
 
     private struct Item: Identifiable { let title: LocalizedStringKey; let icon: String; let tag: Int; var id: Int { tag } }
     private let nav = [Item(title: "Home", icon: "house", tag: 0),
-                       Item(title: "Health", icon: "heart.text.square", tag: 1),
-                       Item(title: "Strain", icon: "figure.run", tag: 2),
+                       Item(title: "Plan", icon: "bed.double", tag: 1),
+                       Item(title: "Health", icon: "heart.text.square", tag: 2),
                        Item(title: "More", icon: "ellipsis", tag: 3)]
 
     var body: some View {
@@ -622,5 +604,38 @@ private struct FloatingTabBar: View {
         .accessibilityAddTraits(active ? [.isButton, .isSelected] : .isButton)
     }
 
+}
+
+/// Consolidated Plan tab ([UPD-05]): Sleep Need, Bedtime, and Smart Alarm in one destination.
+private struct PlanTabView: View {
+    @State private var section: PlanSection = .sleep
+
+    private enum PlanSection: String, CaseIterable, Identifiable {
+        case sleep = "Sleep & Bedtime"
+        case alarm = "Smart Alarm"
+        var id: String { rawValue }
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Picker("Plan", selection: $section) {
+                ForEach(PlanSection.allCases) { item in
+                    Text(item.rawValue).tag(item)
+                }
+            }
+            .pickerStyle(.segmented)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 8)
+            .background(StrandPalette.surfaceBase)
+
+            switch section {
+            case .sleep:
+                SleepView()
+            case .alarm:
+                SmartAlarmView()
+            }
+        }
+        .background(StrandPalette.surfaceBase.ignoresSafeArea())
+    }
 }
 #endif

@@ -209,16 +209,12 @@ struct InsightsView: View {
                     // honest in-Insights entry point.
                     whatMovesYouLink
                     // Native logging, always reachable: the account-free way into Insights.
+                    // [REM-04] Mood check-in is now merged directly into JournalLogCard.
                     JournalLogCard(importedQuestions: importedQuestions,
                                    answers: dayAnswers,
                                    numericAnswers: dayNumeric,
                                    dayOffset: $journalDayOffset,
                                    onChanged: { Task { await load() } })
-                    // Mind, daily mood check-in + mood↔body correlations.
-                    // Self-contained (owns its own load/state); sits with the
-                    // journal card so the two daily-logging surfaces read as one
-                    // "log today" block above the derived insights.
-                    MindSection()
                     // Caffeine window (#526), log an intake + a rough on-device "still active" hint.
                     // Self-contained (owns its own UserDefaults-backed store); sits in the same
                     // "log today" block. Opt-in: shows nothing until the user logs an intake.

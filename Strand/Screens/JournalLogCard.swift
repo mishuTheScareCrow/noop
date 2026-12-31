@@ -49,6 +49,8 @@ struct JournalLogCard: View {
     /// The item being renamed (drives the rename sheet).
     @State private var renaming: JournalCatalogItem?
     @State private var renameDraft = ""
+    /// [REM-04] Mood check-in merged directly into the morning Journal flow.
+    @State private var selectedMood: Int?
 
     private var dayKey: String {
         Repository.localDayKey(
@@ -102,6 +104,12 @@ struct JournalLogCard: View {
                         .foregroundStyle(StrandPalette.textTertiary)
                         .fixedSize(horizontal: false, vertical: true)
 
+                    Divider().overlay(StrandPalette.hairline)
+
+                    moodCheckInRow
+
+                    Divider().overlay(StrandPalette.hairline)
+
                     ForEach(JournalGroup.displayOrder, id: \.self) { group in
                         groupBlock(group)
                     }
@@ -111,7 +119,54 @@ struct JournalLogCard: View {
                 }
             }
         }
+        .task(id: dayKey) {
+            selectedMood = await repo.mood(day: dayKey)
+        }
         .sheet(item: $renaming) { item in renameSheet(item) }
+    }
+
+    // MARK: - [REM-04] Merged Mood Check-In
+
+    private var moodCheckInRow: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text("MOOD CHECK-IN")
+                    .font(StrandFont.overline)
+                    .tracking(StrandFont.overlineTracking)
+                    .foregroundStyle(StrandPalette.textSecondary)
+                Spacer()
+                if let m = selectedMood {
+                    Text(MoodStore.label(for: m))
+                        .font(StrandFont.caption)
+                        .foregroundStyle(StrandPalette.restColor)
+                }
+            }
+            HStack(spacing: NoopMetrics.gap) {
+                ForEach(MoodStore.scale, id: \.self) { value in
+                    let isSelected = selectedMood == value
+                    Button {
+                        Task {
+                            await repo.saveMood(day: dayKey, value: value)
+                            selectedMood = value
+                            onChanged()
+                        }
+                    } label: {
+                        Text(MoodStore.face(for: value))
+                            .font(StrandFont.number(22))
+                            .padding(.vertical, 6)
+                            .frame(maxWidth: .infinity)
+                            .background(Capsule().fill(
+                                isSelected ? StrandPalette.restColor.opacity(0.18) : StrandPalette.surfaceInset))
+                            .overlay(Capsule().strokeBorder(
+                                isSelected ? StrandPalette.restBright : StrandPalette.hairline,
+                                lineWidth: isSelected ? 1.5 : 1))
+                    }
+                    .buttonStyle(LiquidPressStyle())
+                    .accessibilityLabel("\(MoodStore.label(for: value)), mood \(value) of 5")
+                    .accessibilityAddTraits(isSelected ? .isSelected : [])
+                }
+            }
+        }
     }
 
     // MARK: - Group block

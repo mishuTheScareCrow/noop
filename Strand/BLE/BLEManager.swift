@@ -462,6 +462,16 @@ public final class BLEManager: NSObject, ObservableObject {
     static let heartRateChar    = CBUUID(string: "2A37") // HR + R-R (works unbonded)
     static let batteryService   = CBUUID(string: "180F")
     static let batteryChar      = CBUUID(string: "2A19")
+    // Standard BLE Device Information Service (0x180A) — [FIX-01]
+    static let deviceInfoService     = CBUUID(string: "180A")
+    static let modelNumberChar       = CBUUID(string: "2A24")
+    static let serialNumberChar      = CBUUID(string: "2A25")
+    static let firmwareRevisionChar  = CBUUID(string: "2A26")
+    static let hardwareRevisionChar  = CBUUID(string: "2A27")
+    static let manufacturerNameChar  = CBUUID(string: "2A29")
+    private static let deviceInfoChars: Set<CBUUID> = [
+        modelNumberChar, serialNumberChar, firmwareRevisionChar, hardwareRevisionChar, manufacturerNameChar
+    ]
 
     static let restoreID = "com.openwhoop.ble.central"
 
@@ -2372,6 +2382,7 @@ public final class BLEManager: NSObject, ObservableObject {
     private func discoverPrimaryServices(on p: CBPeripheral) {
         p.discoverServices([
             selectedModel.scanService, BLEManager.heartRateService, BLEManager.batteryService,
+            BLEManager.deviceInfoService,
         ])
     }
 
@@ -2676,7 +2687,13 @@ extension BLEManager: @preconcurrency CBCentralManagerDelegate {
                                didDiscover peripheral: CBPeripheral,
                                advertisementData: [String: Any],
                                rssi RSSI: NSNumber) {
-        let name = (advertisementData[CBAdvertisementDataLocalNameKey] as? String) ?? peripheral.name ?? "unknown"
+        let advName = advertisementData[CBAdvertisementDataLocalNameKey] as? String
+        let name = advName ?? peripheral.name ?? selectedModel.displayName
+        // [FIX-01] Persist any advertised/peripheral name immediately before connect so restore has it.
+        if let rawName = advName ?? peripheral.name, !rawName.isEmpty,
+           rawName.caseInsensitiveCompare("unknown") != .orderedSame {
+            persistAndPublishDeviceMetadata(for: peripheral.identifier, advertisedName: rawName)
+        }
         // Multi-WHOOP present-scan (Add-a-WHOOP wizard): collect the strap, do NOT auto-connect, and
         // return before touching the connect flow. Only reachable when the wizard explicitly turned on
         // `isPresentingScan` via scanForWhoops(); on the default path (false) this branch is skipped
@@ -2722,6 +2739,7 @@ extension BLEManager: @preconcurrency CBCentralManagerDelegate {
         // registry device (it observes this and calls registry.setPeripheralId). Additive observation
         // only — BLEManager stays decoupled from the store and the connect flow below is unchanged.
         connectedPeripheralUUID = peripheral.identifier.uuidString
+        hydrateDeviceMetadata(for: peripheral)
         state.connected = true
         // A connect succeeded → clear the stale-bond re-pair guide UNLESS we are in a known bond-loop
         // (#617). In that loop the strap "connects" every ~3 s before timing out again, so clearing here
@@ -2998,6 +3016,7 @@ extension BLEManager: @preconcurrency CBCentralManagerDelegate {
         clockRequested = false
         // Ensure the store is ready before restored BLE data arrives (idempotent; no-op if already built).
         Task { @MainActor in await bootstrapStore() }
+        hydrateDeviceMetadata(for: p)
         if p.state == .connected {
             state.connected = true
             log("Restored CONNECTED peripheral \(p.identifier) — re-discovering services")
@@ -3029,6 +3048,8 @@ extension BLEManager: @preconcurrency CBPeripheralDelegate {
                 peripheral.discoverCharacteristics([BLEManager.heartRateChar], for: s)
             case BLEManager.batteryService:
                 peripheral.discoverCharacteristics([BLEManager.batteryChar], for: s)
+            case BLEManager.deviceInfoService:
+                peripheral.discoverCharacteristics(Array(BLEManager.deviceInfoChars), for: s)
             case BLEManager.whoop5Service:
                 // EXPERIMENTAL WHOOP 5.0/MG path: discover the puffin command + notify characteristics
                 // so we can send CLIENT_HELLO and receive frames. Live HR/battery still arrive over the
@@ -3099,6 +3120,14 @@ extension BLEManager: @preconcurrency CBPeripheralDelegate {
                 default: break
                 }
                 requestNotify(c, on: peripheral, reason: "discovery")
+            case BLEManager.modelNumberChar,
+                 BLEManager.serialNumberChar,
+                 BLEManager.firmwareRevisionChar,
+                 BLEManager.hardwareRevisionChar,
+                 BLEManager.manufacturerNameChar:
+                if c.properties.contains(.read) {
+                    peripheral.readValue(for: c)
+                }
             default:
                 // WHOOP 5.0/MG puffin notify characteristics (fd4b0003/0004/0005/0007). Retain them but DO
                 // NOT subscribe yet — on an unauthenticated link the strap rejects them with "Authentication
@@ -3416,6 +3445,28 @@ extension BLEManager: @preconcurrency CBPeripheralDelegate {
             if selectedModel.deviceFamily != .whoop4, let pct = bytes.first {
                 state.setBattery(Double(pct))
             }
+        case BLEManager.modelNumberChar,
+             BLEManager.serialNumberChar,
+             BLEManager.firmwareRevisionChar,
+             BLEManager.hardwareRevisionChar,
+             BLEManager.manufacturerNameChar:
+            let text = String(bytes: bytes, encoding: .utf8)?
+                .trimmingCharacters(in: .controlCharacters.union(.whitespacesAndNewlines))
+            if let text, !text.isEmpty {
+                switch characteristic.uuid {
+                case BLEManager.modelNumberChar:
+                    persistAndPublishDeviceMetadata(for: peripheral.identifier, disModel: text)
+                case BLEManager.serialNumberChar:
+                    persistAndPublishDeviceMetadata(for: peripheral.identifier, disSerial: text)
+                case BLEManager.firmwareRevisionChar:
+                    persistAndPublishDeviceMetadata(for: peripheral.identifier, disFirmware: text)
+                case BLEManager.hardwareRevisionChar:
+                    persistAndPublishDeviceMetadata(for: peripheral.identifier, disHardware: text)
+                case BLEManager.manufacturerNameChar:
+                    persistAndPublishDeviceMetadata(for: peripheral.identifier, disManufacturer: text)
+                default: break
+                }
+            }
         case BLEManager.dataNotifyChar,
              BLEManager.cmdNotifyChar,
              BLEManager.eventNotifyChar:
@@ -3556,6 +3607,136 @@ extension BLEManager: @preconcurrency CBPeripheralDelegate {
             log("Notify enable failed for \(characteristic.uuid): \(error.localizedDescription)")
         } else {
             log("Notify \(characteristic.isNotifying ? "active" : "off") \(characteristic.uuid)")
+        }
+    }
+
+    // MARK: - [FIX-01] Deterministic Band Name / Model / Firmware Resolution & Persistence
+
+    private struct CachedBandMetadata: Codable {
+        var deviceName: String?
+        var model: String?
+        var serialPrefix: String?
+        var firmwareVersion: String?
+    }
+
+    private static func metadataDefaultsKey(for uuid: UUID) -> String {
+        "noop.ble.bandMetadata.\(uuid.uuidString)"
+    }
+
+    private func loadCachedMetadata(for uuid: UUID) -> CachedBandMetadata {
+        let key = Self.metadataDefaultsKey(for: uuid)
+        guard let data = UserDefaults.standard.data(forKey: key),
+              let decoded = try? JSONDecoder().decode(CachedBandMetadata.self, from: data) else {
+            return CachedBandMetadata()
+        }
+        return decoded
+    }
+
+    private func saveCachedMetadata(_ meta: CachedBandMetadata, for uuid: UUID) {
+        let key = Self.metadataDefaultsKey(for: uuid)
+        if let data = try? JSONEncoder().encode(meta) {
+            UserDefaults.standard.set(data, forKey: key)
+        }
+    }
+
+    /// Infer canonical WHOOP model from a serial / hardware / advertised string prefix (`4*`, `5*`, `MG*`).
+    static func inferWhoopModel(fromPrefixOrString raw: String?) -> (model: String, prefix: String)? {
+        guard let raw = raw?.trimmingCharacters(in: .whitespacesAndNewlines), !raw.isEmpty else { return nil }
+        let upper = raw.uppercased()
+        if upper.hasPrefix("MG") || upper.contains("WHOOP MG") || upper.contains("5.0 / MG") {
+            return ("WHOOP MG", "MG")
+        }
+        if upper.hasPrefix("5") || upper.contains("WHOOP 5") || upper.contains("PUFFIN") {
+            return ("WHOOP 5.0", "5")
+        }
+        if upper.hasPrefix("4") || upper.contains("WHOOP 4") || upper.contains("HARVARD") {
+            return ("WHOOP 4.0", "4")
+        }
+        return nil
+    }
+
+    /// Hydrate `LiveState` immediately on connect or CoreBluetooth `willRestoreState` from cached
+    /// metadata or prefix/selectedModel inference so the UI never displays raw "Unknown".
+    func hydrateDeviceMetadata(for peripheral: CBPeripheral) {
+        let cached = loadCachedMetadata(for: peripheral.identifier)
+        let pName = (peripheral.name?.isEmpty == false && peripheral.name?.caseInsensitiveCompare("unknown") != .orderedSame)
+            ? peripheral.name : nil
+        let resolvedName = cached.deviceName ?? pName ?? selectedModel.displayName
+        let inferred = Self.inferWhoopModel(fromPrefixOrString: cached.serialPrefix)
+            ?? Self.inferWhoopModel(fromPrefixOrString: cached.model)
+            ?? Self.inferWhoopModel(fromPrefixOrString: resolvedName)
+        let resolvedModel = cached.model ?? inferred?.model ?? selectedModel.displayName
+        let resolvedPrefix = cached.serialPrefix ?? inferred?.prefix
+
+        state.resolvedDeviceName = resolvedName
+        state.resolvedModelName = resolvedModel
+        state.resolvedSerialPrefix = resolvedPrefix
+        if state.strapFirmware == nil, let fw = cached.firmwareVersion {
+            state.strapFirmware = fw
+        }
+    }
+
+    /// Merge incoming WHOOP command / 0x180A DIS / advertisement metadata using the deterministic
+    /// 4-step fallback chain and persist keyed by `peripheral.identifier`.
+    func persistAndPublishDeviceMetadata(for uuid: UUID,
+                                         advertisedName: String? = nil,
+                                         disModel: String? = nil,
+                                         disSerial: String? = nil,
+                                         disFirmware: String? = nil,
+                                         disHardware: String? = nil,
+                                         disManufacturer: String? = nil) {
+        var meta = loadCachedMetadata(for: uuid)
+
+        // Step (a): Custom WHOOP BLE command responses take precedence for firmware / advertising name.
+        if let whoopName = state.advertisingName, !whoopName.isEmpty,
+           whoopName.caseInsensitiveCompare("unknown") != .orderedSame {
+            meta.deviceName = whoopName
+        } else if let advertisedName, !advertisedName.isEmpty,
+                  advertisedName.caseInsensitiveCompare("unknown") != .orderedSame {
+            meta.deviceName = meta.deviceName ?? advertisedName
+        }
+
+        if let whoopFw = state.strapFirmware, !whoopFw.isEmpty {
+            meta.firmwareVersion = whoopFw
+        } else if let disFirmware, !disFirmware.isEmpty {
+            meta.firmwareVersion = disFirmware
+            state.strapFirmware = disFirmware
+        }
+
+        // Step (b) & (d): Serial prefix and model resolution (DIS 0x2A24/0x2A25/0x2A27 -> prefix inference -> selectedModel).
+        if let disSerial, !disSerial.isEmpty {
+            let prefix = String(disSerial.prefix(2)).uppercased().hasPrefix("MG")
+                ? "MG"
+                : String(disSerial.prefix(1)).uppercased()
+            meta.serialPrefix = prefix
+        }
+        let candidateModel = Self.inferWhoopModel(fromPrefixOrString: disModel)
+            ?? Self.inferWhoopModel(fromPrefixOrString: disSerial)
+            ?? Self.inferWhoopModel(fromPrefixOrString: disHardware)
+            ?? Self.inferWhoopModel(fromPrefixOrString: meta.deviceName)
+            ?? Self.inferWhoopModel(fromPrefixOrString: disManufacturer)
+
+        if let disModel, !disModel.isEmpty, disModel.caseInsensitiveCompare("unknown") != .orderedSame {
+            meta.model = candidateModel?.model ?? disModel
+        } else if let inferred = candidateModel {
+            meta.model = meta.model ?? inferred.model
+        }
+        if meta.serialPrefix == nil, let prefix = candidateModel?.prefix {
+            meta.serialPrefix = prefix
+        }
+        if meta.model == nil {
+            meta.model = selectedModel.displayName
+        }
+        if meta.deviceName == nil {
+            meta.deviceName = meta.model
+        }
+
+        saveCachedMetadata(meta, for: uuid)
+        state.resolvedDeviceName = meta.deviceName
+        state.resolvedModelName = meta.model
+        state.resolvedSerialPrefix = meta.serialPrefix
+        if state.strapFirmware == nil, let fw = meta.firmwareVersion {
+            state.strapFirmware = fw
         }
     }
 }

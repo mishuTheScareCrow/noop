@@ -1276,7 +1276,7 @@ struct TodayView: View {
                 // so the affordance lives in-content here and presents SupportView as an auto-sized sheet.
                 supportRow
                 #endif
-                sourcesSection
+                // [REM-03] Data Sources footer removed from Dashboard; moved to Settings → Data & Algorithms.
             }
             #if os(iOS)
             // #817 - horizontal swipe to change day. A right-swipe (positive X) steps to the NEWER day

@@ -201,6 +201,13 @@ public final class LiveState: ObservableObject {
     /// cleared on disconnect so a stale version can't outlive the link. Twin of the Android
     /// LiveState.strapFirmware.
     @Published public var strapFirmware: String? = nil
+    /// Resolved human-readable band name (e.g. "WHOOP 4.0", "WHOOP 5.0", "WHOOP MG") from the
+    /// deterministic 4-step fallback chain, persisted by `peripheral.identifier`. Never raw "Unknown".
+    @Published public var resolvedModelName: String? = nil
+    /// Resolved serial prefix (e.g. "4", "5", "MG") used for deterministic model inference.
+    @Published public var resolvedSerialPrefix: String? = nil
+    /// Resolved BLE local/advertising name, cached across reconnects & state restoration.
+    @Published public var resolvedDeviceName: String? = nil
     /// Transient, human-readable result of the most recent strap-rename attempt — the
     /// SET_ADVERTISING_NAME_HARVARD ack, or a local validation message from BLEManager.renameStrap.
     /// Surfaced under the rename field; overwritten by the next attempt.
