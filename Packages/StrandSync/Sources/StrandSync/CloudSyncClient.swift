@@ -9,6 +9,9 @@ public enum CloudSyncSettings {
     public static let lastErrorKey = "cloudSync.lastError"
     public static let lastSuccessKey = "cloudSync.lastSuccess"
     public static let appleUserKey = "cloudSync.appleUser"
+    public static let providerKindKey = "cloudSync.providerKind"
+    public static let wifiOnlyKey = "cloudSync.wifiOnly"
+    public static let batchIntervalMinutesKey = "cloudSync.batchIntervalMinutes"
 
     private static let tokenService = "com.mishuTSC.noop.cloudsync"
     private static let tokenAccount = "jwt"
@@ -25,6 +28,28 @@ public enum CloudSyncSettings {
     public static var isEnabled: Bool {
         get { UserDefaults.standard.bool(forKey: enabledKey) }
         set { UserDefaults.standard.set(newValue, forKey: enabledKey) }
+    }
+
+    public static var providerKind: SyncTargetKind {
+        get {
+            guard let raw = UserDefaults.standard.string(forKey: providerKindKey),
+                  let kind = SyncTargetKind(rawValue: raw) else { return .cloudflareD1 }
+            return kind
+        }
+        set { UserDefaults.standard.set(newValue.rawValue, forKey: providerKindKey) }
+    }
+
+    public static var wifiOnly: Bool {
+        get { UserDefaults.standard.object(forKey: wifiOnlyKey) as? Bool ?? true }
+        set { UserDefaults.standard.set(newValue, forKey: wifiOnlyKey) }
+    }
+
+    public static var batchIntervalMinutes: Int {
+        get {
+            let v = UserDefaults.standard.object(forKey: batchIntervalMinutesKey) as? Int ?? 30
+            return min(max(v, 15), 60)
+        }
+        set { UserDefaults.standard.set(min(max(newValue, 15), 60), forKey: batchIntervalMinutesKey) }
     }
 
     public static var appleUserID: String? {
@@ -91,8 +116,10 @@ public struct CloudAuthResponse: Codable, Sendable {
     public var userId: String
 }
 
-/// Talks to the personal sync API. Neon credentials never leave the server.
-public actor CloudSyncClient {
+/// Talks to the personal Neon sync API (legacy SyncProvider). Neon credentials never leave the server.
+public actor CloudSyncClient: SyncProvider {
+    public nonisolated let id = "neon_postgres"
+    public nonisolated let displayName = "Neon Postgres (Legacy)"
     public init() {}
 
     public func exchangeAppleIdentityToken(_ identityToken: String) async throws -> CloudAuthResponse {

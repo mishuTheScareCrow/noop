@@ -96,36 +96,96 @@ struct NOOPWidgetView: View {
     }
 
     private var home: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Text("NOOP").font(.system(size: 13, weight: .bold))
-                    .foregroundStyle(StrandPalette.textSecondary)
-                Spacer()
-                Circle().fill(snap.bonded ? StrandPalette.statusPositive : StrandPalette.statusCritical)
-                    .frame(width: 8, height: 8)
-            }
-            Spacer(minLength: 0)
-            HStack(alignment: .firstTextBaseline, spacing: 4) {
-                Text(snap.recovery.map(String.init) ?? "–")
-                    .font(.system(size: 40, weight: .bold, design: .rounded))
-                    .foregroundStyle(recoveryColor)
-                Text("%").font(.headline).foregroundStyle(StrandPalette.textTertiary)
-            }
-            Text("Charge").font(.caption).foregroundStyle(StrandPalette.textTertiary)
-            Spacer(minLength: 0)
-            HStack {
-                Label("\(snap.bpm.map(String.init) ?? "–")", systemImage: "waveform.path.ecg")
-                // Medium has room for one more stat (#446); small stays a clean Charge + HR + battery.
-                if family == .systemMedium {
-                    Spacer()
-                    Label("\(snap.effort.map(String.init) ?? "–")", systemImage: "bolt.fill")
-                }
-                Spacer()
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 6) {
+                Circle()
+                    .fill(snap.bonded ? StrandPalette.statusPositive : StrandPalette.statusCritical)
+                    .frame(width: 7, height: 7)
+                Text(syncAgeText)
+                    .font(.system(size: 10, weight: .medium).monospacedDigit())
+                    .foregroundStyle(StrandPalette.textTertiary)
+                    .lineLimit(1)
+                Spacer(minLength: 4)
                 Label("\(snap.batteryPct.map { "\($0)%" } ?? "–")", systemImage: "battery.50")
+                    .font(.system(size: 10, weight: .semibold).monospacedDigit())
+                    .foregroundStyle(StrandPalette.textSecondary)
             }
-            .font(.caption2).foregroundStyle(StrandPalette.textSecondary)
+
+            if family == .systemMedium {
+                HStack(spacing: 16) {
+                    concentricRings(size: 78)
+                    VStack(alignment: .leading, spacing: 5) {
+                        ringStatRow("Sleep", value: snap.rest.map { "\($0)%" }, color: restColor)
+                        ringStatRow("Recovery", value: snap.recovery.map { "\($0)%" }, color: recoveryColor)
+                        ringStatRow("Strain", value: snap.effort.map { String(format: "%.1f", Double($0) * 0.21) }, color: StrandPalette.effortColor)
+                    }
+                    Spacer(minLength: 0)
+                }
+            } else {
+                HStack(spacing: 10) {
+                    concentricRings(size: 64)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(snap.recovery.map { "\($0)%" } ?? "–")
+                            .font(.system(size: 24, weight: .bold).monospacedDigit())
+                            .foregroundStyle(recoveryColor)
+                        Text("Recovery")
+                            .font(.system(size: 10, weight: .medium))
+                            .foregroundStyle(StrandPalette.textTertiary)
+                        Text("\(snap.bpm.map(String.init) ?? "–") bpm")
+                            .font(.system(size: 11, weight: .semibold).monospacedDigit())
+                            .foregroundStyle(StrandPalette.textSecondary)
+                    }
+                }
+            }
         }
         .padding(12)
+    }
+
+    private var syncAgeText: String {
+        let mins = max(0, Int(Date().timeIntervalSince(snap.updated) / 60))
+        if mins == 0 { return "Synced now" }
+        if mins < 60 { return "Synced \(mins)m ago" }
+        return "Synced \(mins / 60)h ago"
+    }
+
+    private func ringStatRow(_ label: String, value: String?, color: Color) -> some View {
+        HStack(spacing: 6) {
+            Circle().fill(color).frame(width: 6, height: 6)
+            Text(label)
+                .font(.system(size: 11, weight: .medium))
+                .foregroundStyle(StrandPalette.textSecondary)
+            Spacer(minLength: 4)
+            Text(value ?? "–")
+                .font(.system(size: 12, weight: .bold).monospacedDigit())
+                .foregroundStyle(color)
+        }
+    }
+
+    private func concentricRings(size: CGFloat) -> some View {
+        let sleepFrac = min(max(Double(snap.rest ?? 0) / 100.0, 0), 1)
+        let recFrac = min(max(Double(snap.recovery ?? 0) / 100.0, 0), 1)
+        let strainFrac = min(max(Double(snap.effort ?? 0) / 100.0, 0), 1)
+        let line: CGFloat = size * 0.11
+
+        return ZStack {
+            ringArc(fraction: sleepFrac, color: StrandPalette.restColor, lineWidth: line)
+                .frame(width: size, height: size)
+            ringArc(fraction: recFrac, color: recoveryColor, lineWidth: line)
+                .frame(width: size - line * 2.4, height: size - line * 2.4)
+            ringArc(fraction: strainFrac, color: StrandPalette.effortColor, lineWidth: line)
+                .frame(width: size - line * 4.8, height: size - line * 4.8)
+        }
+    }
+
+    private func ringArc(fraction: Double, color: Color, lineWidth: CGFloat) -> some View {
+        ZStack {
+            Circle()
+                .stroke(color.opacity(0.18), lineWidth: lineWidth)
+            Circle()
+                .trim(from: 0, to: fraction)
+                .stroke(color, style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
+                .rotationEffect(.degrees(-90))
+        }
     }
 
     /// The rich `systemLarge` layout (#446): the Charge headline plus a stat grid of Effort, Rest, HRV,

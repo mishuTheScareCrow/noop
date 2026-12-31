@@ -269,8 +269,25 @@ struct TrendsView: View {
                             .staggeredAppear(index: 5)
                         yearStrip
                             .staggeredAppear(index: 6)
+                        NavigationLink {
+                            MonthlyReportView()
+                        } label: {
+                            NoopCard(tint: StrandPalette.accent) {
+                                HStack {
+                                    Label("Monthly Performance Assessment", systemImage: "calendar.badge.checkmark")
+                                        .font(StrandFont.headline)
+                                        .foregroundStyle(StrandPalette.textPrimary)
+                                    Spacer()
+                                    Image(systemName: "chevron.right")
+                                        .font(.system(size: 12, weight: .semibold))
+                                        .foregroundStyle(StrandPalette.textTertiary)
+                                }
+                            }
+                        }
+                        .buttonStyle(LiquidPressStyle())
+                        .staggeredAppear(index: 7)
                         exportReportRow
-                            .staggeredAppear(index: 7)
+                            .staggeredAppear(index: 8)
                     }
                 }
             }

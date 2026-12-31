@@ -9,17 +9,25 @@ struct CloudSyncView: View {
     @EnvironmentObject private var model: AppModel
     @AppStorage(CloudSyncSettings.baseURLKey) private var urlText = ""
     @AppStorage(CloudSyncSettings.enabledKey) private var enabled = false
+    @AppStorage(CloudSyncSettings.providerKindKey) private var providerRaw = SyncTargetKind.cloudflareD1.rawValue
+    @AppStorage(CloudSyncSettings.wifiOnlyKey) private var wifiOnly = true
+    @AppStorage(CloudSyncSettings.batchIntervalMinutesKey) private var batchInterval = 30
     @State private var status = ""
     @State private var busy = false
 
     var body: some View {
         ScreenScaffold(title: "Cloud Sync",
-                       subtitle: "iPhone owns the strap. Mac is the dashboard. Neon holds the replica.") {
+                       subtitle: "Optional encrypted backup & multi-device sync. Local SQLite is always primary.") {
             VStack(alignment: .leading, spacing: NoopMetrics.sectionGap) {
                 NoopCard {
                     VStack(alignment: .leading, spacing: NoopMetrics.gap) {
-                        SectionHeader("API", overline: "Your server")
-                        TextField("https://sync.example.com", text: $urlText)
+                        SectionHeader("Target & API", overline: "Disabled by default")
+                        Picker("Provider", selection: $providerRaw) {
+                            ForEach(SyncTargetKind.allCases) { kind in
+                                Text(kind.displayName).tag(kind.rawValue)
+                            }
+                        }
+                        TextField("https://noop-sync.your-subdomain.workers.dev", text: $urlText)
                             .textFieldStyle(.roundedBorder)
                             .onChangeCompat(of: urlText) { _ in
                                 CloudSyncSettings.baseURL = URL(string: urlText.trimmingCharacters(in: .whitespaces))
@@ -29,7 +37,14 @@ struct CloudSyncView: View {
                                 CloudSyncSettings.isEnabled = on
                                 if on { Task { await runSync() } }
                             }
-                        Text("The app never talks to Neon directly. Paste the HTTPS origin of the sync API in server/.")
+                        Toggle("Sync on Wi-Fi only", isOn: $wifiOnly)
+                        Picker("Batch interval", selection: $batchInterval) {
+                            Text("15 min").tag(15)
+                            Text("30 min").tag(30)
+                            Text("60 min").tag(60)
+                        }
+                        .pickerStyle(.segmented)
+                        Text("Payloads are encrypted client-side with AES-256-GCM before upload. BLE capture and offline charts never block on network.")
                             .font(StrandFont.caption)
                             .foregroundStyle(StrandPalette.textTertiary)
                     }

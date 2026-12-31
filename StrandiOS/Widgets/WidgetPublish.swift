@@ -59,8 +59,21 @@ extension WidgetSnapshot {
             hrv: day?.avgHrv.map { Int($0.rounded()) },
             restingHr: day?.restingHr
         )
+        let previous = WidgetSnapshot.load()
+        let lastReloadKey = "noop.widget.lastTimelineReloadAt"
+        let lastReloadAt = UserDefaults.standard.double(forKey: lastReloadKey)
+        let significantChange = previous?.recovery != snap.recovery
+            || previous?.effort != snap.effort
+            || previous?.rest != snap.rest
+            || previous?.bonded != snap.bonded
+            || previous?.batteryPct != snap.batteryPct
+        let intervalElapsed = (now.timeIntervalSince1970 - lastReloadAt) >= 900
+
         snap.save()
-        WidgetCenter.shared.reloadAllTimelines()
+        if significantChange || intervalElapsed {
+            UserDefaults.standard.set(now.timeIntervalSince1970, forKey: lastReloadKey)
+            WidgetCenter.shared.reloadAllTimelines()
+        }
     }
 }
 #endif

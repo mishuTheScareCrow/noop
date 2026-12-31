@@ -413,7 +413,7 @@ final class AppModel: ObservableObject {
                 // freshly-scored history so the Health hub cards read a ready result.
                 await self.refreshV5Signals()
                 if CloudSyncSettings.isEnabled, let store = await self.repo.storeHandle() {
-                    _ = await self.cloudSync.sync(store: store, deviceId: self.deviceId)
+                    _ = await self.cloudSync.sync(store: store, deviceId: self.deviceId, isBackgroundBatch: true)
                 }
                 try? await Task.sleep(nanoseconds: 900_000_000_000)  // 15 min, matches the offload cadence
             }
